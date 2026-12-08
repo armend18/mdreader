@@ -55,8 +55,10 @@ var App = (function () {
   function load() {
     var s = null;
     try { s = JSON.parse(localStorage.getItem(STORE_KEY) || "null"); } catch (e) {}
+    var known = ["light", "dark", "comic", "notepad", "cat"];
     document.documentElement.dataset.theme =
-      (s && s.theme) || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      (s && known.indexOf(s.theme) !== -1) ? s.theme
+        : (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
     if (!s) return;
     files = Array.isArray(s.files) ? s.files : [];
     files.forEach(function (f) {
@@ -312,7 +314,7 @@ var App = (function () {
     el.empty.style.display = has ? "none" : "flex";
     el.content.style.display = has ? "" : "none";
     el.outlineWrap.classList.toggle("collapsed", !has || !el.optOutline.checked);
-    ["btnExportMd", "btnExportHtml", "btnPrint"].forEach(function (id) { $(id).disabled = !has; });
+    ["btnExport", "btnExportMd", "btnExportHtml", "btnPrint"].forEach(function (id) { $(id).disabled = !has; });
 
     if (!has) {
       el.content.innerHTML = "";
@@ -543,11 +545,6 @@ var App = (function () {
 
     $("btnSidebar").onclick = function () { el.sidebar.classList.toggle("collapsed"); };
 
-    $("btnTheme").onclick = function () {
-      var dark = document.documentElement.dataset.theme === "dark";
-      document.documentElement.dataset.theme = dark ? "light" : "dark";
-      save();
-    };
 
     $("btnSortAZ").onclick = function () {
       files.sort(function (a, b) {
@@ -725,7 +722,7 @@ var App = (function () {
     setMode(mode);
   }
 
-  return { init: init };
+  return { init: init, save: save };
 })();
 
 App.init();

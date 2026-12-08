@@ -11,7 +11,9 @@ files never leave your machine (they are kept in `localStorage`).
     files in Combined view), and drag or click elements from the *Insert* bar
     (headings, lists, tasks, quote, code, table, image, divider).
   - **Source**: raw markdown with a formatting bar and live preview.
-- Undo / redo (`Ctrl+Z` / `Ctrl+Shift+Z`), outline panel, light / dark theme.
+- Undo / redo (`Ctrl+Z` / `Ctrl+Shift+Z`) and an outline panel.
+- Themes: Light, Dark, Comic book, Notepad and Cat (`T` cycles them).
+- Press `?` for all keyboard shortcuts.
 - Export `.md` or standalone `.html`, or print / save as PDF.
 
 ## Project layout
@@ -20,10 +22,12 @@ files never leave your machine (they are kept in `localStorage`).
 index.html        markup
 css/styles.css    viewer styles
 css/editor.css    editor components
+css/themes.css    Comic book, Notepad and Cat themes
 js/markdown.js    markdown parser + block splitter (no dependencies)
 js/scrollarea.js  overlay scrollbars
 js/editor.js      edit mode (blocks + source views)
 js/app.js         app state, sidebar, rendering, exports
+js/ui.js          menus, theme picker, shortcuts dialog
 ```
 
 ## Deploy to GitHub Pages

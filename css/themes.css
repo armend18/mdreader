@@ -1,0 +1,230 @@
+/* =====================================================================
+   Extra themes. Each one sets the shared tokens from styles.css, then
+   adds a few decorations of its own. Fonts are system fonts only, so
+   nothing is downloaded and everything works offline / on GitHub Pages.
+   ===================================================================== */
+
+html[data-theme="dark"]{color-scheme:dark}
+
+/* =====================================================================
+   COMIC BOOK - bold ink outlines, halftone dots, speech bubbles
+   ===================================================================== */
+html[data-theme="comic"]{
+  --bg:#fffdf3; --bg-alt:#ffe066; --bg-sunken:#ffd23f;
+  --fg:#111111; --fg-muted:#3b3b3b; --fg-faint:#6b6b6b;
+  --border:#111111; --border-strong:#111111;
+  --accent:#e4202a; --accent-soft:#ffd9d3; --accent-fg:#ffffff;
+  --danger:#c4121b; --ok:#1d9a3d;
+  --code-bg:#eaf6ff; --quote-bar:#111111;
+  --sa-thumb:#111111; --sa-thumb-hover:#e4202a;
+  --shadow:4px 4px 0 #111111;
+  --radius:4px;
+  --sans:"Comic Sans MS","Comic Neue","Chalkboard SE","Comic Sans",cursive;
+  --comic-head:"Bangers","Luckiest Guy",Impact,"Haettenschweiler","Arial Black",sans-serif;
+}
+html[data-theme="comic"] header{border-bottom:3px solid #111}
+html[data-theme="comic"] #editbar{border-bottom:3px solid #111;background:#fff}
+html[data-theme="comic"] .brand span{font-family:var(--comic-head);font-size:21px;letter-spacing:.04em;font-weight:400;
+  color:var(--accent);text-shadow:2px 2px 0 #111}
+html[data-theme="comic"] .btn,
+html[data-theme="comic"] .switch,
+html[data-theme="comic"] .segmented,
+html[data-theme="comic"] .name-field,
+html[data-theme="comic"] .mini,
+html[data-theme="comic"] .side-tools input[type=search]{
+  border:2px solid #111;box-shadow:2px 2px 0 #111;font-weight:700;
+}
+html[data-theme="comic"] .segmented button{border-right:2px solid #111}
+html[data-theme="comic"] .btn:active,html[data-theme="comic"] .switch:active{transform:translate(2px,2px);box-shadow:none}
+html[data-theme="comic"] .dd-menu,
+html[data-theme="comic"] .menu,
+html[data-theme="comic"] #helpDlg{border:3px solid #111;box-shadow:6px 6px 0 #111;border-radius:6px}
+html[data-theme="comic"] .chip{border:2px solid #111;background:#fff;font-weight:700}
+html[data-theme="comic"] .chip:hover{background:#ffe066;color:#111}
+
+/* halftone page with the document as a comic panel */
+html[data-theme="comic"] #viewport{
+  background:#ffe9a8 radial-gradient(circle,rgba(228,32,42,.28) 1.4px,transparent 1.9px) 0 0/10px 10px;
+}
+html[data-theme="comic"] #content:not(.is-source){
+  background:var(--bg);border:3px solid #111;box-shadow:8px 8px 0 #111;
+  margin:28px auto 80px;padding-bottom:70px;
+}
+html[data-theme="comic"] aside{border-right:3px solid #111}
+html[data-theme="comic"] #outlineWrap{border-left:3px solid #111}
+html[data-theme="comic"] #fileList li{border:2px solid transparent}
+html[data-theme="comic"] #fileList li.active{background:#fff;border:2px solid #111;box-shadow:3px 3px 0 #111}
+
+html[data-theme="comic"] .md h1,
+html[data-theme="comic"] .md h2,
+html[data-theme="comic"] .md h3{
+  font-family:var(--comic-head);font-weight:400;letter-spacing:.03em;text-transform:uppercase;
+}
+html[data-theme="comic"] .md h1{
+  display:inline-block;padding:4px 14px;border:3px solid #111;background:#ffe066;
+  box-shadow:5px 5px 0 #111;transform:rotate(-1.2deg);font-size:2.1em;
+}
+html[data-theme="comic"] .md h2{color:var(--accent);border-bottom:3px solid #111;text-shadow:2px 2px 0 #ffe066}
+html[data-theme="comic"] .md a{color:#1f5fd6;text-decoration:underline;text-decoration-thickness:2px}
+html[data-theme="comic"] .md strong{background:#ffe066;padding:0 3px}
+html[data-theme="comic"] .md blockquote{
+  position:relative;margin:0 0 2em;padding:.7em 1.2em;border:3px solid #111;border-radius:26px;
+  background:#fff;color:#111;font-style:italic;
+}
+html[data-theme="comic"] .md blockquote::before,
+html[data-theme="comic"] .md blockquote::after{
+  content:"";position:absolute;left:38px;clip-path:polygon(0 0,100% 0,0 100%);
+}
+html[data-theme="comic"] .md blockquote::before{bottom:-22px;width:28px;height:22px;background:#111}
+html[data-theme="comic"] .md blockquote::after{bottom:-15px;left:41px;width:19px;height:15px;background:#fff}
+html[data-theme="comic"] .code-block{border:3px solid #111;box-shadow:4px 4px 0 #111}
+html[data-theme="comic"] .code-head{background:#8fd3ff;border-bottom:2px solid #111}
+html[data-theme="comic"] .md code{border:2px solid #111}
+html[data-theme="comic"] .md th,html[data-theme="comic"] .md td{border:2px solid #111}
+html[data-theme="comic"] .md th{background:#ffe066}
+html[data-theme="comic"] .md hr{border-top:4px solid #111}
+html[data-theme="comic"] .doc-head .num{border:2px solid #111;box-shadow:2px 2px 0 #111}
+html[data-theme="comic"] .blk:hover{border:2px dashed #111;background:#fffbe0}
+html[data-theme="comic"] .blk-tools,html[data-theme="comic"] .blk-end{border:2px solid #111}
+html[data-theme="comic"] #toast{background:#111;color:#ffe066;font-weight:700;border-radius:4px}
+html[data-theme="comic"] .src-pane,html[data-theme="comic"] .src-preview-wrap{border:3px solid #111;box-shadow:4px 4px 0 #111}
+html[data-theme="comic"] .src-preview-wrap{background:var(--bg)}
+
+/* =====================================================================
+   NOTEPAD - yellow legal pad on a desk, ruled lines, blue ink
+   ===================================================================== */
+html[data-theme="notepad"]{
+  --bg:#fdf8d8; --bg-alt:#f3ebc4; --bg-sunken:#e9dfae;
+  --fg:#23305a; --fg-muted:#5c6280; --fg-faint:#8d8fa3;
+  --border:#ddd2a0; --border-strong:#c7ba84;
+  --accent:#2f5fb3; --accent-soft:#dfe7f7; --accent-fg:#ffffff;
+  --danger:#c0392b; --ok:#2e7d32;
+  --code-bg:#f6efc6; --quote-bar:#d96c6c;
+  --sa-thumb:#cfc390; --sa-thumb-hover:#a89a62;
+  --shadow:0 2px 8px rgba(80,60,20,.15);
+  --radius:3px;
+  --mono:"Courier New",Courier,ui-monospace,monospace;
+  --hand:"Segoe Print","Bradley Hand","Chalkboard SE","Comic Sans MS",cursive;
+}
+html[data-theme="notepad"] .brand span{font-family:var(--hand)}
+html[data-theme="notepad"] #viewport{background:#d8d0b8}
+html[data-theme="notepad"] #content:not(.is-source){
+  position:relative;margin:26px auto 70px;padding-top:56px;line-height:28px;
+  background-color:var(--bg);
+  background-image:
+    linear-gradient(90deg,transparent 30px,#e7a3a3 30px,#e7a3a3 32px,transparent 32px),
+    repeating-linear-gradient(to bottom,transparent 0,transparent 27px,#b9cde8 27px,#b9cde8 28px);
+  background-position:0 0,0 0;
+  box-shadow:0 1px 2px rgba(0,0,0,.12),0 8px 24px rgba(70,50,10,.18);
+}
+/* binding holes along the top */
+html[data-theme="notepad"] #content:not(.is-source)::before{
+  content:"";position:absolute;top:0;left:0;right:0;height:26px;
+  background:radial-gradient(circle at 50% 55%,#d8d0b8 0 6px,transparent 7px) 14px 0/34px 26px repeat-x,#b84a4a;
+}
+html[data-theme="notepad"] .md h1,html[data-theme="notepad"] .md h2,html[data-theme="notepad"] .md h3,
+html[data-theme="notepad"] .md h4{font-family:var(--hand);font-weight:700;border-bottom:0;padding-bottom:0;color:#1c3f8f}
+html[data-theme="notepad"] .md h1{font-size:1.75em;line-height:56px;margin:0 0 0}
+html[data-theme="notepad"] .md h2{font-size:1.35em;line-height:56px;margin:0}
+html[data-theme="notepad"] .md h3,html[data-theme="notepad"] .md h4{line-height:28px;margin:28px 0 0}
+html[data-theme="notepad"] .md p,html[data-theme="notepad"] .md ul,html[data-theme="notepad"] .md ol{margin:0 0 28px}
+html[data-theme="notepad"] .md li{margin:0}
+html[data-theme="notepad"] .md strong{background:linear-gradient(transparent 50%,#fff27a 50%)}
+html[data-theme="notepad"] .md a{color:#2f5fb3;text-decoration:underline;text-decoration-style:wavy;text-underline-offset:3px}
+html[data-theme="notepad"] .md blockquote{
+  border-left:0;background:#fff59d;color:#3d3a1a;padding:14px 18px;margin:0 0 28px;
+  transform:rotate(-.6deg);box-shadow:2px 4px 10px rgba(0,0,0,.15);font-family:var(--hand);
+}
+html[data-theme="notepad"] .code-block{background:#fffdf0;box-shadow:var(--shadow)}
+html[data-theme="notepad"] .md table{background:#fffdf0}
+html[data-theme="notepad"] .md hr{border-top:2px dashed #d96c6c}
+html[data-theme="notepad"] .doc-head{border-bottom-color:transparent}
+html[data-theme="notepad"] .doc-head .fname{font-family:var(--hand);color:var(--fg)}
+html[data-theme="notepad"] .blk:hover{background:rgba(255,255,255,.45)}
+html[data-theme="notepad"] .src-input{
+  background:var(--bg) repeating-linear-gradient(to bottom,transparent 0,transparent 21.3px,#cfdcee 21.3px,#cfdcee 22.3px) local;
+  background-position:0 16px;
+}
+html[data-theme="notepad"] .src-preview-wrap{background:var(--bg)}
+html[data-theme="notepad"] header{background:#e9dfae}
+
+/* =====================================================================
+   CAT - soft colours, round corners, paw prints and ears
+   ===================================================================== */
+html[data-theme="cat"]{
+  --bg:#fffaf6; --bg-alt:#fff0e7; --bg-sunken:#fde2d4;
+  --fg:#4a3b3b; --fg-muted:#8a706a; --fg-faint:#b39a93;
+  --border:#f3d7ca; --border-strong:#e9bba8;
+  --accent:#ea6a93; --accent-soft:#ffe4ed; --accent-fg:#ffffff;
+  --danger:#d94a5c; --ok:#5aa469;
+  --code-bg:#fff3ec; --quote-bar:#f6a77f;
+  --sa-thumb:#f3c4cf; --sa-thumb-hover:#ea6a93;
+  --shadow:0 2px 6px rgba(160,90,80,.12),0 8px 20px rgba(160,90,80,.10);
+  --radius:14px;
+  --sans:"Nunito","Quicksand","Varela Round","Segoe UI Rounded","SF Pro Rounded",-apple-system,"Segoe UI",sans-serif;
+  --paw:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cg fill='%23ea6a93'%3E%3Cellipse cx='20' cy='27' rx='8' ry='7'/%3E%3Ccircle cx='10.5' cy='16.5' r='3.6'/%3E%3Ccircle cx='16.5' cy='10.5' r='3.6'/%3E%3Ccircle cx='23.5' cy='10.5' r='3.6'/%3E%3Ccircle cx='29.5' cy='16.5' r='3.6'/%3E%3C/g%3E%3C/svg%3E");
+  --paw-faint:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cg fill='%23ea6a93' fill-opacity='0.10'%3E%3Cellipse cx='20' cy='27' rx='8' ry='7'/%3E%3Ccircle cx='10.5' cy='16.5' r='3.6'/%3E%3Ccircle cx='16.5' cy='10.5' r='3.6'/%3E%3Ccircle cx='23.5' cy='10.5' r='3.6'/%3E%3Ccircle cx='29.5' cy='16.5' r='3.6'/%3E%3C/g%3E%3C/svg%3E");
+}
+html[data-theme="cat"] ::selection{background:#ffc8d9}
+html[data-theme="cat"] .btn,html[data-theme="cat"] .switch,html[data-theme="cat"] .segmented,
+html[data-theme="cat"] .name-field,html[data-theme="cat"] .mini,
+html[data-theme="cat"] .side-tools input[type=search]{border-radius:9999px}
+html[data-theme="cat"] .brand span::after{content:" \1F43E";font-size:14px}
+html[data-theme="cat"] #viewport{
+  background-color:#fff3ec;
+  background-image:var(--paw-faint),var(--paw-faint);
+  background-size:46px 46px,46px 46px;
+  background-position:0 0,23px 23px;
+}
+html[data-theme="cat"] #content{position:relative}
+html[data-theme="cat"] #content:not(.is-source){
+  margin:48px auto 80px;background:var(--bg);border:2px solid var(--border-strong);
+  border-radius:28px;box-shadow:var(--shadow);
+}
+/* ears */
+html[data-theme="cat"] #content:not(.is-source)::before,
+html[data-theme="cat"] #content:not(.is-source)::after{
+  content:"";position:absolute;top:-32px;width:64px;height:44px;
+  background:linear-gradient(#f7b6c8,#f7b6c8) center 62%/26px 22px no-repeat,var(--border-strong);
+  clip-path:polygon(50% 0,100% 100%,0 100%);
+}
+html[data-theme="cat"] #content:not(.is-source)::before{left:56px;transform:rotate(-14deg)}
+html[data-theme="cat"] #content:not(.is-source)::after{right:56px;transform:rotate(14deg)}
+html[data-theme="cat"] .md h1,html[data-theme="cat"] .md h2{color:#d9577f;border-bottom:2px dotted var(--border-strong)}
+html[data-theme="cat"] .md h1::after{content:"  =^.^=";font-size:.5em;color:var(--fg-faint);font-weight:600;white-space:nowrap}
+html[data-theme="cat"] .md ul > li:not(.task)::marker{content:"\1F43E  ";font-size:.8em}
+html[data-theme="cat"] .md blockquote{
+  border-left:0;background:var(--accent-soft);border-radius:18px;padding:.8em 1.2em;color:var(--fg);
+}
+html[data-theme="cat"] .md blockquote::before{content:"\201C";float:left;font-size:2.6em;line-height:.9;margin-right:6px;color:var(--accent)}
+html[data-theme="cat"] .md code{border-radius:8px}
+html[data-theme="cat"] .md img{border-radius:16px}
+html[data-theme="cat"] .md hr{
+  border:0;height:22px;background:var(--paw) center/22px 22px repeat-x;opacity:.5;margin:2em 0;
+}
+html[data-theme="cat"] .md th{background:var(--accent-soft)}
+html[data-theme="cat"] #fileList li.active{background:var(--accent-soft)}
+html[data-theme="cat"] .chip:hover{background:var(--accent-soft)}
+html[data-theme="cat"] #toast{background:#ea6a93;color:#fff;border-radius:9999px}
+html[data-theme="cat"] #empty::before{content:"\1F408";font-size:54px;line-height:1}
+html[data-theme="cat"] #empty > svg{display:none}
+html[data-theme="cat"] .src-preview-wrap,html[data-theme="cat"] .src-pane{background:var(--bg);border-radius:20px}
+
+/* ---------- small screens + print ---------- */
+@media (max-width:900px){
+  html[data-theme="comic"] #content:not(.is-source),
+  html[data-theme="notepad"] #content:not(.is-source),
+  html[data-theme="cat"] #content:not(.is-source){margin:16px 8px 60px}
+  html[data-theme="cat"] #content:not(.is-source){margin-top:40px}
+}
+@media print{
+  html[data-theme] #content:not(.is-source){margin:0;border:0;box-shadow:none;background:none;padding:0}
+  html[data-theme] #content::before,html[data-theme] #content::after{display:none}
+}
+
+/* ---------- small fixes ---------- */
+html[data-theme="comic"] .code-block code{border:0}
+html[data-theme="notepad"] .md blockquote > :last-child,
+html[data-theme="notepad"] .md li > :last-child{margin-bottom:0}
+html[data-theme="notepad"] .md table{background:none}
+html[data-theme="notepad"] .md th,html[data-theme="notepad"] .md td{background:#fffdf0}

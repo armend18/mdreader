@@ -104,9 +104,18 @@ var Editor = (function () {
   var editing = null;        // { fileId, index, card, ta, original }
   var lastSpot = null;       // { fileId, index } - where palette clicks insert
 
+  var TIP_KEY = "md-multi-viewer:tip-seen";
+  function tipSeen() { try { return !!localStorage.getItem(TIP_KEY); } catch (e) { return true; } }
+
   function renderBlocks(docs, o) {
     editing = null;
     var html = "";
+    if (!tipSeen()) {
+      html += '<div class="edit-tip" role="note"><span><b>Click any block</b> to edit it &middot; ' +
+        "drag the <b>&#8942;&#8942;</b> handle to move it &middot; use <b>+</b> or the Insert bar to add elements. " +
+        'Press <span class="kbd-hint">?</span> for shortcuts.</span>' +
+        '<button type="button" class="tip-close">Got it</button></div>';
+    }
     docs.forEach(function (f, n) {
       if (n > 0 && o.rule && o.combined) html += '<hr class="doc-sep">';
       html += '<section class="doc edit-doc' + (o.brk ? " page-break" : "") +
@@ -474,6 +483,12 @@ var Editor = (function () {
     container.addEventListener("click", function (e) {
       if (!enabled || view !== "blocks") return;
       var card = e.target.closest(".blk");
+
+      if (e.target.closest(".tip-close")) {
+        try { localStorage.setItem(TIP_KEY, "1"); } catch (err) {}
+        e.target.closest(".edit-tip").remove();
+        return;
+      }
 
       var add = e.target.closest(".blk-add");
       if (add && card) { openMenu(add, { fileId: +card.dataset.file, index: +card.dataset.index + 1 }); return; }
