@@ -4,7 +4,7 @@
    answered from the cache straight away and refreshed from the network in
    the background, so a new deploy shows up on the next launch.
    Bump VERSION when files are added or removed from SHELL. */
-var VERSION = "v1";
+var VERSION = "v8";
 var CACHE = "md-viewer-" + VERSION;
 var SHELL = [
   "./",
