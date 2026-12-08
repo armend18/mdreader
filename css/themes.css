@@ -38,7 +38,7 @@ html[data-theme="comic"] .segmented button{border-right:2px solid #111}
 html[data-theme="comic"] .btn:active,html[data-theme="comic"] .switch:active{transform:translate(2px,2px);box-shadow:none}
 html[data-theme="comic"] .dd-menu,
 html[data-theme="comic"] .menu,
-html[data-theme="comic"] #helpDlg{border:3px solid #111;box-shadow:6px 6px 0 #111;border-radius:6px}
+html[data-theme="comic"] .dlg{border:3px solid #111;box-shadow:6px 6px 0 #111;border-radius:6px}
 html[data-theme="comic"] .chip{border:2px solid #111;background:#fff;font-weight:700}
 html[data-theme="comic"] .chip:hover{background:#ffe066;color:#111}
 

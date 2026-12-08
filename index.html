@@ -70,15 +70,47 @@
     <div class="dd-menu" id="themeMenu" role="menu" hidden></div>
   </div>
 
+  <button class="btn icon" id="btnSettings" title="Settings (,)" aria-label="Settings">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+  </button>
   <button class="btn icon" id="btnHelp" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
   </button>
 </header>
 
-<dialog id="helpDlg" aria-labelledby="helpTitle">
+<dialog id="settingsDlg" class="dlg" aria-labelledby="settingsTitle">
+  <div class="dlg-head">
+    <h2 id="settingsTitle">Settings</h2>
+    <button class="btn icon" data-close aria-label="Close">&times;</button>
+  </div>
+  <div class="set-body">
+    <h3>Reading</h3>
+    <label class="set-row">
+      <span><b>File headers</b><small>Show the file name above each document</small></span>
+      <input type="checkbox" class="toggle" id="optTitles" checked>
+    </label>
+    <label class="set-row">
+      <span><b>Outline panel</b><small>List of headings on the right, follows your scroll</small></span>
+      <input type="checkbox" class="toggle" id="optOutline" checked>
+    </label>
+    <h3>Combined view</h3>
+    <label class="set-row">
+      <span><b>Divider between files</b><small>A dashed line where one file ends and the next begins</small></span>
+      <input type="checkbox" class="toggle" id="optRule" checked>
+    </label>
+    <h3>Print &amp; PDF</h3>
+    <label class="set-row">
+      <span><b>Page break per file</b><small>Start every file on a new page when printing</small></span>
+      <input type="checkbox" class="toggle" id="optBreak">
+    </label>
+  </div>
+  <p class="dlg-foot">Changes apply right away and are remembered in this browser.</p>
+</dialog>
+
+<dialog id="helpDlg" class="dlg" aria-labelledby="helpTitle">
   <div class="dlg-head">
     <h2 id="helpTitle">Keyboard shortcuts</h2>
-    <button class="btn icon" id="helpClose" aria-label="Close">&times;</button>
+    <button class="btn icon" id="helpClose" data-close aria-label="Close">&times;</button>
   </div>
   <div class="dlg-cols">
     <section>
@@ -91,6 +123,7 @@
         <dt><kbd>/</kbd></dt><dd>Filter files</dd>
         <dt><kbd>Ctrl</kbd> <kbd>B</kbd></dt><dd>Show / hide file list</dd>
         <dt><kbd>T</kbd></dt><dd>Next theme</dd>
+        <dt><kbd>,</kbd></dt><dd>Settings</dd>
       </dl>
     </section>
     <section>
@@ -138,12 +171,6 @@
     </div>
     <div class="sa-wrap" id="fileListWrap">
       <ul id="fileList" class="sa-viewport"></ul>
-    </div>
-    <div class="side-foot">
-      <label class="opt"><input type="checkbox" id="optTitles" checked> Show file headers</label>
-      <label class="opt"><input type="checkbox" id="optRule" checked> Divider between files</label>
-      <label class="opt"><input type="checkbox" id="optBreak"> Page break per file (print)</label>
-      <label class="opt"><input type="checkbox" id="optOutline" checked> Show outline panel</label>
     </div>
   </aside>
 

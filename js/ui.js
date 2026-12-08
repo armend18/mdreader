@@ -98,20 +98,34 @@
 
   applyTheme(root.dataset.theme, false);
 
-  /* ---------- shortcuts dialog ---------- */
-  var dlg = $("helpDlg");
-  function openHelp() {
+  /* ---------- dialogs: settings + shortcuts ---------- */
+  function closeDlg(dlg) { if (dlg.close) dlg.close(); else dlg.removeAttribute("open"); }
+  function openDlg(dlg) {
+    Array.prototype.forEach.call(document.querySelectorAll("dialog.dlg[open]"), function (d) {
+      if (d !== dlg) closeDlg(d);
+    });
+    closeAll();
     if (dlg.open) return;
     if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", "");
   }
-  $("btnHelp").onclick = openHelp;
-  $("helpClose").onclick = function () { dlg.close ? dlg.close() : dlg.removeAttribute("open"); };
-  dlg.addEventListener("click", function (e) { if (e.target === dlg && dlg.close) dlg.close(); });
+
+  Array.prototype.forEach.call(document.querySelectorAll("dialog.dlg"), function (dlg) {
+    // close on the x button or a click on the dimmed backdrop
+    dlg.addEventListener("click", function (e) {
+      if (e.target === dlg || e.target.closest("[data-close]")) closeDlg(dlg);
+    });
+  });
+
+  var helpDlg = $("helpDlg"), settingsDlg = $("settingsDlg");
+  $("btnHelp").onclick = function () { openDlg(helpDlg); };
+  $("btnSettings").onclick = function () { openDlg(settingsDlg); };
+  function anyOpen() { return !!document.querySelector("dialog.dlg[open]"); }
 
   document.addEventListener("keydown", function (e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
-    if (e.key === "?") { e.preventDefault(); openHelp(); }
-    else if (e.key.toLowerCase() === "t" && !dlg.open) { nextTheme(); }
+    if (e.key === "?") { e.preventDefault(); openDlg(helpDlg); }
+    else if (e.key === ",") { e.preventDefault(); openDlg(settingsDlg); }
+    else if (e.key.toLowerCase() === "t" && !anyOpen()) { nextTheme(); }
   });
 })();
