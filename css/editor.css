@@ -1,0 +1,218 @@
+/* =====================================================================
+   Editor components: edit switch, edit bar, palette chips, block cards,
+   insert menu and the source / preview split.
+   Uses the same tokens as styles.css so both themes just work.
+   ===================================================================== */
+
+/* ---------- edit switch ---------- */
+.switch{
+  display:inline-flex;align-items:center;gap:8px;height:31px;padding:0 11px 0 7px;
+  border:1px solid var(--border-strong);border-radius:6px;background:var(--bg);
+  cursor:pointer;font-size:13px;font-weight:500;transition:background .12s,border-color .12s;
+}
+.switch:hover{background:var(--bg-sunken)}
+.switch-track{
+  position:relative;width:30px;height:18px;border-radius:9999px;
+  background:var(--border-strong);transition:background .16s;flex:0 0 auto;
+}
+.switch-thumb{
+  position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;
+  background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3);transition:transform .16s;
+}
+.switch[aria-checked="true"]{border-color:var(--accent);background:var(--accent-soft)}
+.switch[aria-checked="true"] .switch-track{background:var(--accent)}
+.switch[aria-checked="true"] .switch-thumb{transform:translateX(12px)}
+.switch[aria-checked="true"] .switch-label{color:var(--accent);font-weight:600}
+.switch:focus-visible,.chip:focus-visible,.blk button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+
+/* ---------- edit bar ---------- */
+#editbar{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:0 0 auto;
+  padding:6px 12px;background:var(--bg);border-bottom:1px solid var(--border);z-index:19;
+}
+#editbar[hidden]{display:none}
+.segmented.small button{padding:4px 11px;font-size:12px}
+.bar-sep{width:1px;height:20px;background:var(--border)}
+.bar-label{
+  font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--fg-muted);
+}
+.palette{display:flex;gap:5px;flex-wrap:wrap;min-width:0}
+.chip{
+  padding:3px 9px;font-size:12px;font-weight:500;border:1px solid var(--border);
+  border-radius:9999px;background:var(--bg-alt);cursor:grab;white-space:nowrap;
+  transition:background .12s,border-color .12s,color .12s;
+}
+.chip:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.chip:active{cursor:grabbing}
+#editbar .btn.icon{padding:4px 7px}
+#editbar .btn.icon svg{width:14px;height:14px}
+.save-state{font-size:11.5px;color:var(--fg-muted);white-space:nowrap;display:flex;align-items:center;gap:6px}
+.save-state::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.save-state.bad{color:var(--danger)}
+.save-state.bad::before{background:var(--danger)}
+
+.empty-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+
+/* ---------- block cards ---------- */
+#content.is-blocks .edit-doc{padding-bottom:8px}
+.blk{
+  position:relative;margin:0 -14px;padding:6px 14px;border:1px solid transparent;
+  border-radius:var(--radius);transition:background .12s,border-color .12s,box-shadow .2s;
+}
+.blk + .blk{margin-top:6px}
+.blk.is-heading{margin-top:18px}
+.blk:hover{background:var(--bg-alt);border-color:var(--border)}
+.blk.editing{background:var(--bg);border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.blk.dragging{opacity:.35}
+.blk.flash{box-shadow:0 0 0 3px var(--accent-soft);border-color:var(--accent)}
+
+.blk-body > :first-child,.blk-body > .code-block:first-child{margin-top:0}
+.blk-body > :last-child{margin-bottom:0}
+.blk-body{min-height:1.6em;cursor:text}
+.blk-placeholder{color:var(--fg-faint);font-style:italic;margin:0}
+
+/* drop indicators */
+.blk.drop-before::before,.blk.drop-after::after{
+  content:"";position:absolute;left:8px;right:8px;height:3px;border-radius:3px;
+  background:var(--accent);pointer-events:none;
+}
+.blk.drop-before::before{top:-5px}
+.blk.drop-after::after{bottom:-5px}
+
+/* gutter: + and drag handle, outside the text column */
+.blk-gutter{
+  position:absolute;top:6px;left:-38px;display:flex;gap:1px;opacity:0;transition:opacity .12s;
+}
+.blk:hover .blk-gutter,.blk:focus-within .blk-gutter{opacity:1}
+.blk.editing .blk-gutter{opacity:0;pointer-events:none}
+.blk-add,.blk-handle{
+  width:20px;height:24px;display:grid;place-items:center;border:0;background:transparent;
+  color:var(--fg-faint);border-radius:5px;padding:0;
+}
+.blk-add{cursor:pointer}
+.blk-handle{cursor:grab;touch-action:none}
+.blk-handle:active{cursor:grabbing}
+.blk-add:hover,.blk-handle:hover{background:var(--bg-sunken);color:var(--fg)}
+.blk-add svg,.blk-handle svg{width:14px;height:14px}
+
+/* tools: top-right of the card */
+.blk-tools{
+  position:absolute;top:-13px;right:8px;display:flex;gap:1px;padding:2px;
+  background:var(--bg);border:1px solid var(--border);border-radius:7px;box-shadow:var(--shadow);
+  opacity:0;pointer-events:none;transition:opacity .12s;z-index:2;
+}
+.blk:hover .blk-tools,.blk:focus-within .blk-tools{opacity:1;pointer-events:auto}
+.blk.editing .blk-tools [data-act="edit"]{display:none}
+body.is-dragging .blk-tools,body.is-dragging .blk-gutter{opacity:0 !important}
+.blk-tools button{
+  width:24px;height:22px;display:grid;place-items:center;border:0;background:transparent;
+  color:var(--fg-muted);border-radius:5px;cursor:pointer;padding:0;
+}
+.blk-tools button:hover{background:var(--bg-sunken);color:var(--fg)}
+.blk-tools button.danger:hover{color:var(--danger)}
+.blk-tools svg{width:13px;height:13px}
+
+/* inline textarea */
+.blk-input{
+  display:block;width:100%;min-height:2.4em;resize:none;overflow:hidden;
+  border:0;outline:0;background:transparent;color:var(--fg);
+  font-family:var(--mono);font-size:13.5px;line-height:1.6;padding:2px 0;tab-size:2;
+}
+.blk-hint{margin-top:6px;font-size:11px;color:var(--fg-muted)}
+.blk-hint .kbd-hint{font-size:10px;padding:0 4px}
+
+/* front matter card */
+.blk-meta{border:1px dashed var(--border-strong);border-radius:6px;padding:6px 10px;background:var(--bg-alt)}
+.blk-meta span{font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--fg-muted)}
+.blk-meta pre{margin:4px 0 0;font-family:var(--mono);font-size:12px;white-space:pre-wrap;color:var(--fg-muted)}
+
+/* end-of-document drop zone */
+.blk-end{
+  display:flex;align-items:center;gap:10px;margin:14px -14px 0;padding:10px 14px;
+  border:1px dashed var(--border);border-radius:var(--radius);color:var(--fg-faint);font-size:12px;
+  transition:border-color .12s,background .12s;
+}
+.blk-end.drop-into{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.blk-append{
+  display:inline-flex;align-items:center;gap:5px;border:1px solid var(--border-strong);
+  background:var(--bg);border-radius:6px;padding:3px 9px;font-size:12px;cursor:pointer;color:var(--fg);
+}
+.blk-append:hover{border-color:var(--accent);color:var(--accent)}
+.blk-append svg{width:12px;height:12px}
+
+/* ---------- insert menu ---------- */
+.menu{
+  position:fixed;z-index:150;min-width:200px;max-height:min(420px,70vh);overflow-y:auto;
+  padding:5px;background:var(--bg);border:1px solid var(--border-strong);
+  border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.18);
+}
+.menu[hidden]{display:none}
+.menu-title{
+  font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
+  color:var(--fg-muted);padding:5px 8px 6px;
+}
+.menu button{
+  display:flex;align-items:center;gap:10px;width:100%;padding:6px 8px;border:0;
+  background:transparent;border-radius:6px;cursor:pointer;font-size:13px;text-align:left;
+}
+.menu button:hover,.menu button:focus{background:var(--accent-soft);outline:0}
+.menu-ico{
+  min-width:46px;text-align:center;font-size:10.5px;font-weight:700;color:var(--fg-muted);
+  background:var(--bg-sunken);border:1px solid var(--border);border-radius:5px;padding:1px 4px;
+}
+
+/* ---------- source view ---------- */
+#content.is-source{max-width:none;height:100%;padding:14px}
+.src-split{display:grid;grid-template-columns:1fr 1fr;gap:14px;height:100%;min-height:0}
+.src-pane{
+  display:flex;flex-direction:column;min-height:0;border:1px solid var(--border);
+  border-radius:var(--radius);overflow:hidden;background:var(--bg);
+}
+.src-pane:focus-within{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.fmt-bar{
+  display:flex;align-items:center;gap:2px;flex-wrap:wrap;padding:5px 6px;
+  background:var(--bg-alt);border-bottom:1px solid var(--border);
+}
+.fmt-bar button{
+  border:0;background:transparent;border-radius:5px;padding:3px 7px;font-size:12px;
+  cursor:pointer;color:var(--fg-muted);white-space:nowrap;
+}
+.fmt-bar button:hover{background:var(--bg-sunken);color:var(--fg)}
+.fmt-sep{width:1px;height:16px;background:var(--border);margin:0 3px}
+.fmt-file{
+  margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--fg-faint);
+  max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 4px;
+}
+.src-input{
+  flex:1;min-height:0;width:100%;resize:none;border:0;outline:0;padding:16px 18px;
+  background:var(--bg);color:var(--fg);font-family:var(--mono);font-size:13.5px;
+  line-height:1.65;tab-size:2;scrollbar-width:thin;scrollbar-color:var(--sa-thumb) transparent;
+}
+.src-preview-wrap{
+  min-height:0;overflow-y:auto;border:1px solid var(--border);border-radius:var(--radius);
+  padding:24px 30px 80px;scrollbar-width:thin;scrollbar-color:var(--sa-thumb) transparent;
+}
+.src-preview > :first-child{margin-top:0}
+
+@media (max-width:900px){
+  .src-split{grid-template-columns:1fr;grid-template-rows:1fr 1fr}
+  .blk{margin:0 -8px;padding:6px 8px 6px 30px}
+  .blk-gutter{left:2px;flex-direction:column}
+  .blk-tools{opacity:1;pointer-events:auto;position:static;justify-content:flex-end;
+    box-shadow:none;border:0;background:transparent;margin-top:4px}
+  .blk-end{margin:14px -8px 0}
+  .palette{order:10;width:100%;overflow-x:auto;flex-wrap:nowrap;padding-bottom:2px}
+}
+@media (hover:none){
+  .blk-gutter{opacity:1}
+}
+
+/* ---------- print: editing chrome disappears ---------- */
+@media print{
+  #editbar,.menu,.blk-gutter,.blk-tools,.blk-end,.blk-hint,.src-pane{display:none !important}
+  .blk{margin:0;padding:0;border:0 !important;background:none !important;box-shadow:none !important}
+  .blk + .blk{margin-top:0}
+  #content.is-source{height:auto;padding:0}
+  .src-split{display:block;height:auto}
+  .src-preview-wrap{border:0;padding:0;overflow:visible}
+}

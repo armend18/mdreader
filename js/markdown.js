@@ -340,8 +340,99 @@ var Markdown = (function () {
     return s ? s[1].trim() : "";
   }
 
+  /* ---------- block splitting (used by the block editor) ----------
+     Cuts a document into its top-level blocks as raw markdown, so each
+     one can be edited / moved on its own. blocks.join("\n\n") gives
+     back an equivalent document. */
+  var RE_FM = /^---[ \t]*\n[\s\S]*?\n---[ \t]*(?:\n|$)/;
+
+  function splitBlocks(src) {
+    src = String(src || "").replace(/^﻿/, "").replace(/\r\n?/g, "\n");
+    var blocks = [];
+    var fm = RE_FM.exec(src);
+    if (fm) {
+      blocks.push(fm[0].replace(/\n+$/, ""));
+      src = src.slice(fm[0].length);
+    }
+
+    var lines = src.split("\n"), i = 0, cur = [];
+    function flush() {
+      while (cur.length && !cur[cur.length - 1].trim()) cur.pop();
+      if (cur.length) blocks.push(cur.join("\n"));
+      cur = [];
+    }
+    function curIsList() { return cur.length > 0 && !!itemMatch(cur[0]); }
+    function curIsQuote() { return cur.length > 0 && RE_QUOTE.test(cur[0]); }
+    function curIsIndented() { return cur.length > 0 && /^ {4}/.test(cur[0]); }
+
+    while (i < lines.length) {
+      var line = lines[i];
+
+      // indented continuation of a list item
+      if (curIsList() && line.trim() && /^\s/.test(line)) { cur.push(line); i++; continue; }
+
+      if (!line.trim()) {
+        // a blank line inside a list or indented code block keeps it together
+        if (curIsList() || curIsIndented()) {
+          var j = i;
+          while (j < lines.length && !lines[j].trim()) j++;
+          if (j < lines.length &&
+              ((curIsList() && (itemMatch(lines[j]) || /^\s{2,}\S/.test(lines[j]))) ||
+               (curIsIndented() && /^ {4}/.test(lines[j])))) {
+            if (!(curIsList() && itemMatch(lines[j]) && itemMatch(lines[j]).indent === 0 &&
+                  itemMatch(lines[j]).ordered !== itemMatch(cur[0]).ordered)) {
+              for (; i < j; i++) cur.push("");
+              continue;
+            }
+          }
+        }
+        flush(); i++; continue;
+      }
+
+      var fence = RE_FENCE.exec(line);
+      if (fence) {
+        flush();
+        var ch = fence[1].charAt(0), len = fence[1].length;
+        var closer = new RegExp("^ {0,3}\\" + ch + "{" + len + ",}\\s*$");
+        cur.push(line); i++;
+        while (i < lines.length) {
+          cur.push(lines[i]);
+          if (closer.test(lines[i])) { i++; break; }
+          i++;
+        }
+        flush();
+        continue;
+      }
+
+      if (RE_HEAD.test(line)) { flush(); blocks.push(line); i++; continue; }
+
+      // setext underline closes the paragraph above it
+      if (cur.length && !curIsList() && !curIsQuote() && /^ {0,3}(=+|-{2,})\s*$/.test(line)) {
+        cur.push(line); flush(); i++; continue;
+      }
+
+      if (RE_HR.test(line)) { flush(); blocks.push(line); i++; continue; }
+
+      if (curIsIndented() && !/^ {4}/.test(line)) flush();
+      else if (RE_QUOTE.test(line) && !curIsQuote()) flush();
+      else if (itemMatch(line) && !curIsList()) flush();
+      else if (isTableStart(lines, i) && cur.length) flush();
+
+      cur.push(line);
+      i++;
+    }
+    flush();
+    return blocks;
+  }
+
+  function isFrontMatterBlock(block) {
+    return RE_FM.test(block + "\n");
+  }
+
   return {
     render: render,
+    splitBlocks: splitBlocks,
+    isFrontMatterBlock: isFrontMatterBlock,
     firstHeading: firstHeading,
     escapeHtml: escapeHtml,
     frontMatter: frontMatter
