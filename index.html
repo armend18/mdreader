@@ -6,6 +6,12 @@
 <meta name="theme-color" content="#3b6ef0">
 <title>Markdown Multi-Viewer</title>
 <meta name="description" content="Read, combine and edit markdown files in the browser. Nothing leaves your machine.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MD Viewer">
 <link rel="stylesheet" href="css/styles.css">
 <link rel="stylesheet" href="css/editor.css">
 <link rel="stylesheet" href="css/themes.css">
@@ -228,5 +234,13 @@
 <script src="js/editor.js"></script>
 <script src="js/app.js"></script>
 <script src="js/ui.js"></script>
+<script>
+  // offline / installable app (not available when opened straight from disk)
+  if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+    window.addEventListener("load", function () {
+      navigator.serviceWorker.register("sw.js").catch(function () {});
+    });
+  }
+</script>
 </body>
 </html>

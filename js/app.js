@@ -1046,6 +1046,15 @@ var App = (function () {
     load();
     bind();
     setMode(mode);
+
+    // installed app: .md files opened from the OS ("Open with") arrive here
+    if ("launchQueue" in window) {
+      window.launchQueue.setConsumer(function (params) {
+        if (!params.files || !params.files.length) return;
+        Promise.all(params.files.map(function (h) { return h.getFile(); }))
+          .then(addFiles, function () { toast("Couldn't open that file"); });
+      });
+    }
   }
 
   return { init: init, save: save };
