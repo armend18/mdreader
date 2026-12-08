@@ -18,6 +18,8 @@ files never leave your machine (they are kept in `localStorage`).
 - Works on phones: compact header with a **⋯** menu, slide-in file list and
   contents, tap-to-select blocks with touch dragging, Write / Preview tabs in Source.
 - Export `.md` or standalone `.html`, or print / save as PDF.
+- Installable app (PWA): works offline, and once installed on desktop Chrome / Edge
+  it can be picked under **Open with** for `.md` files.
 
 ## Project layout
 
@@ -32,10 +34,21 @@ js/scrollarea.js  overlay scrollbars
 js/editor.js      edit mode (blocks + source views)
 js/app.js         app state, sidebar, rendering, exports
 js/ui.js          menus, theme picker, dialogs, phone layout
+sw.js             service worker (offline cache)
+manifest.webmanifest  app name, icons, .md file handler
+icons/            app icons
 ```
 
 ## Deploy to GitHub Pages
 
 No build step. In the repository go to **Settings → Pages**, choose
 **Deploy from a branch**, select the branch and the `/ (root)` folder, and save.
-You can also open `index.html` directly from disk.
+You can also open `index.html` directly from disk (the app then works, but can't be
+installed or used offline; that needs http(s)).
+
+## Installing as an app
+
+Open the deployed site, then use the install icon in the address bar (Chrome / Edge),
+**Add to Home Screen** (iPhone Safari share menu) or **Install app** (Android Chrome menu).
+After changing files, bump `VERSION` in `sw.js` if you added or removed a file from its
+`SHELL` list; otherwise updates show up automatically on the next launch.
