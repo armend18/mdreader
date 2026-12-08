@@ -1,0 +1,190 @@
+/* =====================================================================
+   Phones and touch screens. Loaded last so it can adjust everything
+   above. Desktop layout is untouched (rules are all inside media
+   queries, except the .mobile-only helper which hides by default).
+   ===================================================================== */
+
+.mobile-only{display:none !important}
+#scrim[hidden]{display:none}
+
+/* use the real visible height on mobile browsers (address bar aware) */
+@supports (height:100dvh){
+  html,body{height:100dvh}
+}
+
+/* ---------- touch screens (any width) ---------- */
+@media (hover:none){
+  /* sidebar file actions are always reachable */
+  .f-actions{opacity:1}
+  .f-actions button{padding:6px}
+  .f-actions svg{width:15px;height:15px}
+
+  /* Blocks take the full width. The tapped block gets one toolbar row
+     underneath it: drag handle and + on the left, actions on the right. */
+  .blk,#content.is-blocks .blk{
+    display:grid;grid-template-columns:auto 1fr;margin-left:-8px;margin-right:-8px;padding:6px 8px;
+  }
+  .blk-body{grid-column:1 / -1;grid-row:1}
+  .blk-gutter,.blk-tools{display:none}
+  .blk.sel .blk-gutter,.blk.editing .blk-gutter{
+    display:flex;position:static;grid-row:2;grid-column:1;flex-direction:row;gap:4px;
+    opacity:1;pointer-events:auto;margin-top:8px;
+  }
+  .blk.sel .blk-tools,.blk.editing .blk-tools{
+    display:flex;position:static;grid-row:2;grid-column:2;justify-content:flex-end;
+    opacity:1;pointer-events:auto;margin-top:8px;padding:0;border:0;box-shadow:none;background:transparent;
+  }
+  .blk.sel{background:var(--bg-alt);border-color:var(--accent)}
+  .blk-tools button{width:38px;height:34px}
+  .blk-tools svg{width:16px;height:16px}
+  .blk-add,.blk-handle{
+    width:38px;height:34px;border:1px solid var(--border-strong);background:var(--bg);color:var(--fg-muted);border-radius:8px;
+  }
+  .blk-add svg,.blk-handle svg{width:16px;height:16px}
+  .blk.lifted{opacity:.5;outline:2px dashed var(--accent);outline-offset:2px}
+  body.is-dragging .blk.lifted .blk-gutter{opacity:1 !important}
+
+  /* the keyboard bar replaces the Ctrl+Enter hint and the source format row */
+  .blk-hint{display:none}
+  .fmt-bar{display:none}
+  .blk-input{line-height:1.65}
+  body.kb-on #content{padding-bottom:calc(var(--kb-space,56px) + 80px)}
+  body.kb-on #content.is-source{padding-bottom:calc(var(--kb-space,56px) + 8px)}
+
+  .kb-bar{
+    position:fixed;left:0;right:0;bottom:0;z-index:70;display:flex;align-items:center;gap:6px;
+    padding:6px 8px;background:var(--bg-alt);border-top:1px solid var(--border-strong);
+    box-shadow:0 -4px 14px rgba(0,0,0,.10);
+  }
+  .kb-bar[hidden]{display:none}
+  .kb-scroll{flex:1;min-width:0;display:flex;align-items:center;gap:5px;overflow-x:auto;scrollbar-width:none}
+  .kb-scroll::-webkit-scrollbar{display:none}
+  .kb-bar button{
+    flex:0 0 auto;min-width:40px;height:38px;padding:0 10px;border:1px solid var(--border);
+    border-radius:8px;background:var(--bg);color:var(--fg);font-size:15px;cursor:pointer;
+    touch-action:manipulation;-webkit-tap-highlight-color:transparent;
+  }
+  .kb-bar button:active{background:var(--accent-soft)}
+  .kb-sep{flex:0 0 1px;align-self:stretch;margin:6px 1px;background:var(--border)}
+  .kb-bar .kb-done{background:var(--accent);border-color:var(--accent);color:var(--accent-fg);font-weight:600;padding:0 14px}
+
+  .chip{padding:6px 12px}
+  .dd-menu button,.menu button{padding:10px 10px}
+  .set-row{padding:12px 10px}
+}
+
+/* ---------- phones ---------- */
+@media (max-width:720px){
+  .mobile-only{display:inline-flex !important}
+  .mobile-only[hidden]{display:none !important}
+
+  /* one compact header row */
+  header{
+    position:relative;flex-wrap:nowrap;gap:6px;
+    padding:8px 10px;padding-top:max(8px,env(safe-area-inset-top));
+  }
+  .brand{display:none}
+  .btn.icon{padding:7px 8px}
+  .btn svg{width:17px;height:17px}
+  header .segmented button{padding:6px 9px;font-size:12.5px}
+  .switch{padding:0 9px 0 6px;gap:6px}
+  header > .spacer{display:block}
+
+  /* the "more" sheet that holds Add, New, Save as, Export, Theme, Settings, Help */
+  #moreSheet{
+    position:absolute;top:100%;left:0;right:0;z-index:40;
+    display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px;
+    background:var(--bg-alt);border-bottom:1px solid var(--border-strong);
+    box-shadow:0 12px 24px rgba(0,0,0,.15);
+    max-height:calc(100dvh - 60px);overflow-y:auto;
+  }
+  #moreSheet[hidden]{display:none}
+  #moreSheet > .btn{justify-content:center;padding:10px;font-size:14px}
+  #moreSheet > .btn.icon::after{font-size:14px;font-weight:500}
+  #btnSettings::after{content:"Settings"}
+  #btnHelp::after{content:"Shortcuts"}
+  #moreSheet > .btn.icon{gap:8px}
+  #moreSheet .name-field{grid-column:1/-1;height:44px}
+  #moreSheet .name-field input{flex:1;width:auto}
+  #moreSheet .dd{grid-column:1/-1}
+  #moreSheet .dd > .btn{width:100%;justify-content:center;padding:10px;font-size:14px}
+  #moreSheet .dd-menu{position:static;margin-top:6px;min-width:0;box-shadow:none}
+
+  /* inputs at 16px so iOS does not zoom in on focus */
+  .side-tools input[type=search],.name-field input,.src-input,.blk-input{font-size:16px}
+
+  /* drawers: file list from the left, outline from the right */
+  #scrim{position:fixed;inset:0;z-index:45;background:rgba(0,0,0,.38)}
+  aside{
+    position:fixed;top:0;bottom:0;left:0;z-index:50;width:min(320px,86vw);flex:none;
+    box-shadow:0 0 30px rgba(0,0,0,.25);padding-top:env(safe-area-inset-top);
+    transition:transform .22s ease,visibility .22s;
+  }
+  aside.collapsed{display:flex;transform:translateX(-105%);visibility:hidden}
+  #outlineWrap,#outlineWrap.collapsed{
+    display:flex;position:fixed;top:0;bottom:0;right:0;z-index:50;width:min(300px,82vw);flex:none;
+    box-shadow:0 0 30px rgba(0,0,0,.25);padding-top:env(safe-area-inset-top);
+    transform:translateX(105%);visibility:hidden;transition:transform .22s ease,visibility .22s;
+  }
+  body.outline-open #outlineWrap:not(.collapsed){transform:none;visibility:visible}
+  #outline a{padding-top:7px;padding-bottom:7px;font-size:14px}
+
+  /* reading */
+  #content{padding:20px 16px 110px}
+  .md{font-size:15.5px}
+  .md h1{font-size:1.65em}
+  .md h2{font-size:1.3em}
+  .code-block pre{padding:10px 12px}
+  .copy-btn{padding:5px 10px}
+  #empty{padding:24px}
+  #empty h2{font-size:19px}
+  .empty-actions .btn{padding:10px 14px}
+
+  /* edit bar: one row, palette becomes the Insert menu */
+  #editbar{flex-wrap:nowrap;gap:6px;padding:6px 10px}
+  #editbar .palette,#editbar .bar-label,#editbar .bar-sep{display:none}
+  .save-state{font-size:0;gap:0}
+  .save-state::before{width:9px;height:9px}
+  #editbar .btn.icon{padding:6px 8px}
+
+  /* blocks */
+  .blk{margin:0 -6px;padding:6px 6px 6px 32px}
+  .blk-end{margin:14px -6px 0;flex-wrap:wrap}
+  .edit-tip{flex-direction:column;align-items:stretch;text-align:left}
+  .edit-tip button{align-self:flex-end;padding:6px 14px}
+
+  /* source: Write / Preview tabs instead of a split */
+  #content.is-source{display:flex;flex-direction:column;gap:8px;padding:10px}
+  .src-tabs{align-self:center}
+  .src-tabs button{padding:5px 18px}
+  .src-split{display:flex;flex:1;min-height:0}
+  .src-split .src-pane,.src-split .src-preview-wrap{flex:1;min-height:0}
+  .src-split .src-preview-wrap{display:none;padding:18px 16px 60px}
+  .src-split.show-preview .src-pane{display:none}
+  .src-split.show-preview .src-preview-wrap{display:block}
+  .fmt-bar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .fmt-bar::-webkit-scrollbar{display:none}
+  .fmt-bar button{padding:6px 9px;font-size:13px}
+  .fmt-file{display:none}
+  .src-input{padding:14px}
+
+  /* dialogs as bottom-friendly cards */
+  .dlg{max-height:calc(100dvh - 24px);overflow-y:auto}
+  #toast{bottom:calc(16px + env(safe-area-inset-bottom));max-width:calc(100vw - 32px);text-align:center}
+
+  /* themes: keep decorated "page" panels from eating the small screen */
+  html[data-theme="comic"] #content:not(.is-source),
+  html[data-theme="notepad"] #content:not(.is-source),
+  html[data-theme="cat"] #content:not(.is-source){margin:14px 8px 50px;padding:20px 16px 90px}
+  html[data-theme="notepad"] #content:not(.is-source){padding-top:44px;padding-left:44px}
+  html[data-theme="cat"] #content:not(.is-source){margin-top:36px}
+  html[data-theme="cat"] #content:not(.is-source)::before{left:24px}
+  html[data-theme="cat"] #content:not(.is-source)::after{right:24px}
+}
+
+/* very narrow phones */
+@media (max-width:370px){
+  header .segmented button{padding:6px 7px;font-size:12px}
+  .switch-track{display:none}
+  .switch{padding:0 10px}
+}
