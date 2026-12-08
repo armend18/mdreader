@@ -16,10 +16,12 @@ var App = (function () {
     docName: $("docName"),
     mask: $("dropmask"), toast: $("toast"),
     optTitles: $("optTitles"), optRule: $("optRule"),
-    optBreak: $("optBreak"), optOutline: $("optOutline")
+    optBreak: $("optBreak"), optOutline: $("optOutline"),
+    optThemedPdf: $("optThemedPdf")
   };
 
-  var files = [];          // { id, name, title, content, included }
+  var files = [];          // { id, name, title, content, included, folder }
+  var folders = [];        // { id, name, open }  (one level, files keep a folder id)
   var mode = "single";     // "single" | "combined"
   var activeId = null;
   var filter = "";
@@ -29,14 +31,15 @@ var App = (function () {
   function save() {
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify({
-        files: files, mode: mode, activeId: activeId,
+        files: files, folders: folders, mode: mode, activeId: activeId,
         docName: el.docName.value,
         editor: Editor.state(),
         theme: document.documentElement.dataset.theme,
         themeMode: document.documentElement.dataset.modePref,
         opts: {
           titles: el.optTitles.checked, rule: el.optRule.checked,
-          brk: el.optBreak.checked, outline: el.optOutline.checked
+          brk: el.optBreak.checked, outline: el.optOutline.checked,
+          themedPdf: el.optThemedPdf.checked
         }
       }));
       setSaveState("Saved locally", false);
@@ -70,10 +73,11 @@ var App = (function () {
       ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : pref;
     if (!s) return;
     files = Array.isArray(s.files) ? s.files : [];
-    files.forEach(function (f) {
-      f.id = f.id || uid++;
-      uid = Math.max(uid, f.id + 1);
-    });
+    folders = Array.isArray(s.folders) ? s.folders : [];
+    folders.forEach(function (d) { uid = Math.max(uid, (d.id || 0) + 1); });
+    files.forEach(function (f) { uid = Math.max(uid, (f.id || 0) + 1); });
+    folders.forEach(function (d) { d.id = d.id || uid++; d.open = d.open !== false; });
+    files.forEach(function (f) { f.id = f.id || uid++; });
     mode = s.mode === "combined" ? "combined" : "single";
     activeId = s.activeId;
     el.docName.value = s.docName || "";
@@ -83,6 +87,7 @@ var App = (function () {
       el.optRule.checked = s.opts.rule !== false;
       el.optBreak.checked = !!s.opts.brk;
       el.optOutline.checked = s.opts.outline !== false;
+      el.optThemedPdf.checked = s.opts.themedPdf !== false;
     }
   }
 
@@ -191,18 +196,198 @@ var App = (function () {
     toast("New document created");
   }
 
+  // edit a name in place: the row in the list turns into a text field.
+  // Enter or clicking away saves, Esc cancels. done(text) gets null on cancel.
+  function editInline(li, value, selectLen, done) {
+    if (!li || li.classList.contains("renaming")) return;
+    li.classList.add("renaming");
+    li.draggable = false;
+
+    var input = document.createElement("input");
+    input.type = "text";
+    input.className = "ren-input";
+    input.value = value;
+    input.spellcheck = false;
+    input.autocomplete = "off";
+    input.setAttribute("aria-label", "Name");
+    li.querySelector(".f-meta").appendChild(input);
+    input.focus();
+    input.setSelectionRange(0, selectLen);
+
+    var finished = false;
+    function finish(commit) {
+      if (finished) return;
+      finished = true;
+      done(commit ? input.value : null);
+    }
+    input.addEventListener("keydown", function (e) {
+      e.stopPropagation();   // keep J / K / E etc. from reaching the app shortcuts
+      if (e.key === "Enter") { e.preventDefault(); finish(true); }
+      else if (e.key === "Escape") { e.preventDefault(); finish(false); }
+    });
+    input.addEventListener("blur", function () { finish(true); });
+  }
+
   function rename(id) {
     var f = fileById(id);
     if (!f) return;
-    var name = prompt("File name", f.name);
-    if (name === null) return;
-    name = cleanFileName(name);
-    if (!name) return;
-    if (!/\.(md|markdown|mdown|mkd|mdx|txt)$/i.test(name)) name += ".md";
-    f.name = name;
-    f.title = titleFor(f.name, f.content);
-    render(true); save();
+    var li = el.list.querySelector('li[data-id="' + id + '"]');
+    // select the name, not ".md"
+    editInline(li, f.name, baseName(f.name).length, function (text) {
+      var name = text === null ? "" : cleanFileName(text);
+      if (name && !/\.(md|markdown|mdown|mkd|mdx|txt)$/i.test(name)) name += ".md";
+      if (name && name !== f.name) {
+        f.name = name;
+        f.title = titleFor(f.name, f.content);
+        render(true); save();
+      } else {
+        renderList();
+      }
+    });
   }
+
+  /* ---------- folders ---------- */
+  function folderById(id) {
+    for (var i = 0; i < folders.length; i++) if (folders[i].id === id) return folders[i];
+    return null;
+  }
+  function folderOf(f) { return f.folder != null && folderById(f.folder) ? f.folder : null; }
+  function filesIn(fid) { return files.filter(function (f) { return folderOf(f) === fid; }); }
+
+  // keep the files array in the order the list shows: folders first (in
+  // folder order), then loose files. Everything that walks the array
+  // (combined view, numbering, J / K, exports) then follows the sidebar.
+  function normalize() {
+    var pos = {};
+    folders.forEach(function (d, i) { pos[d.id] = i; });
+    files.forEach(function (f) { if (folderOf(f) === null) f.folder = null; });
+    files.sort(function (a, b) {   // stable: order inside a group is kept
+      var ka = a.folder === null ? folders.length : pos[a.folder];
+      var kb = b.folder === null ? folders.length : pos[b.folder];
+      return ka - kb;
+    });
+  }
+
+  function uniqueFolderName(name) {
+    var taken = new Set(folders.map(function (d) { return d.name.toLowerCase(); }));
+    if (!taken.has(name.toLowerCase())) return name;
+    var n = 2;
+    while (taken.has((name + " " + n).toLowerCase())) n++;
+    return name + " " + n;
+  }
+
+  // returns the new folder; the caller decides what goes into it
+  function newFolder() {
+    var d = { id: uid++, name: uniqueFolderName("New folder"), open: true };
+    folders.push(d);
+    el.sidebar.classList.remove("collapsed");
+    filter = ""; el.search.value = "";
+    render(true); save();
+    renameFolder(d.id);
+    return d;
+  }
+
+  function renameFolder(fid) {
+    var d = folderById(fid);
+    if (!d) return;
+    var li = el.list.querySelector('li[data-folder="' + fid + '"].folder-row');
+    if (li) li.scrollIntoView({ block: "nearest" });
+    editInline(li, d.name, d.name.length, function (text) {
+      var name = text === null ? "" : text.replace(/\s+/g, " ").trim().slice(0, 80);
+      if (name && name !== d.name) {
+        d.name = name;
+        render(true); save();
+      } else {
+        renderList();
+      }
+    });
+  }
+
+  // removing a folder keeps its files: they move out to the top level
+  function removeFolder(fid) {
+    var n = filesIn(fid).length;
+    files.forEach(function (f) { if (f.folder === fid) f.folder = null; });
+    folders = folders.filter(function (d) { return d.id !== fid; });
+    render(true); save();
+    toast(n ? "Folder removed, its " + n + " file" + (n === 1 ? "" : "s") + " moved out" : "Folder removed");
+  }
+
+  function moveToFolder(id, fid) {
+    var f = fileById(id);
+    if (!f) return;
+    var i = files.indexOf(f);
+    files.splice(i, 1);
+    files.push(f);           // last in its new group once normalized
+    f.folder = fid;
+    var d = folderById(fid);
+    if (d) d.open = true;
+    render(true); save();
+    toast(d ? "Moved to " + d.name : "Moved out of the folder");
+  }
+
+  /* "Move to folder" menu, opened from a file's folder button */
+  var moveMenu = null;
+  function closeMoveMenu() {
+    if (moveMenu) { moveMenu.remove(); moveMenu = null; }
+  }
+  function openMoveMenu(id, anchor) {
+    closeMoveMenu();
+    var f = fileById(id);
+    if (!f) return;
+    var cur = folderOf(f);
+    var m = document.createElement("div");
+    m.className = "menu move-menu";
+    m.setAttribute("role", "menu");
+    var html = '<div class="menu-title">Move to folder</div>';
+    folders.forEach(function (d) {
+      if (d.id === cur) return;
+      html += '<button role="menuitem" data-to="' + d.id + '">' + ICON.folder + "<span></span></button>";
+    });
+    if (cur !== null) html += '<button role="menuitem" data-to="none">' + ICON.out + "<span>No folder</span></button>";
+    html += '<button role="menuitem" data-to="new">' + ICON.folderPlus + "<span>New folder...</span></button>";
+    m.innerHTML = html;
+    // folder names go in as text
+    var named = m.querySelectorAll("button[data-to] span");
+    folders.filter(function (d) { return d.id !== cur; }).forEach(function (d, i) { named[i].textContent = d.name; });
+    document.body.appendChild(m);
+    moveMenu = m;
+
+    var r = anchor.getBoundingClientRect();
+    var top = r.bottom + 4, left = r.right - m.offsetWidth;
+    if (top + m.offsetHeight > innerHeight - 8) top = Math.max(8, r.top - 4 - m.offsetHeight);
+    m.style.top = top + "px";
+    m.style.left = Math.max(8, left) + "px";
+    var first = m.querySelector("button");
+    if (first) first.focus();
+
+    m.addEventListener("click", function (e) {
+      var b = e.target.closest("button[data-to]");
+      if (!b) return;
+      var to = b.dataset.to;
+      closeMoveMenu();
+      if (to === "none") moveToFolder(id, null);
+      else if (to === "new") {
+        var d = { id: uid++, name: uniqueFolderName("New folder"), open: true };
+        folders.push(d);
+        moveToFolder(id, d.id);
+        renameFolder(d.id);
+      }
+      else moveToFolder(id, +to);
+    });
+    m.addEventListener("keydown", function (e) {
+      var items = Array.prototype.slice.call(m.querySelectorAll("button"));
+      var i = items.indexOf(document.activeElement);
+      e.stopPropagation();
+      if (e.key === "Escape") { e.preventDefault(); closeMoveMenu(); anchor.focus(); }
+      else if (e.key === "ArrowDown") { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+      else if (e.key === "Tab") closeMoveMenu();
+    });
+  }
+  document.addEventListener("pointerdown", function (e) {
+    if (moveMenu && !e.target.closest(".move-menu")) closeMoveMenu();
+  });
+  window.addEventListener("resize", closeMoveMenu);
 
   /* ---------- sidebar ---------- */
   var ICON = {
@@ -210,46 +395,98 @@ var App = (function () {
     up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M18 15l-6-6-6 6"/></svg>',
     down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
     pencil: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
-    x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>'
+    x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>',
+    folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+    folderPlus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 10v6M9 13h6"/></svg>',
+    folderMove: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 13h6M13 11l2 2-2 2"/></svg>',
+    out: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>',
+    caret: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>'
   };
 
   function renderList() {
+    normalize();
     el.count.textContent = files.length;
     el.list.innerHTML = "";
     var q = filter.toLowerCase();
+    var matches = function (f) { return !q || (f.name + " " + f.title).toLowerCase().indexOf(q) !== -1; };
 
-    files.forEach(function (f, idx) {
-      if (q && (f.name + " " + f.title).toLowerCase().indexOf(q) === -1) return;
+    folders.forEach(function (d) {
+      var inside = filesIn(d.id);
+      var nameHit = q && d.name.toLowerCase().indexOf(q) !== -1;
+      var shown = nameHit ? inside : inside.filter(matches);
+      if (q && !nameHit && !shown.length) return;
+      var open = d.open || !!q;    // a search opens folders with hits
 
       var li = document.createElement("li");
-      li.dataset.id = f.id;
+      li.className = "folder-row" + (open ? " open" : "");
+      li.dataset.folder = d.id;
       li.draggable = true;
-      li.className = (f.id === activeId ? "active " : "") + (f.included ? "" : "excluded");
-      li.title = f.name;
+      li.title = d.name;
       li.innerHTML =
-        '<span class="handle" title="Drag to reorder">' + ICON.grip + "</span>" +
-        '<span class="ord">' + (idx + 1) + "</span>" +
-        '<input class="chk" type="checkbox" ' + (f.included ? "checked" : "") +
-          ' title="Include in the combined view">' +
+        '<button class="fold" aria-expanded="' + open + '" title="' + (open ? "Collapse" : "Expand") + '">' + ICON.caret + "</button>" +
+        '<span class="f-ico">' + ICON.folder + "</span>" +
+        '<input class="chk fchk" type="checkbox" title="Include this folder in the combined view">' +
         '<span class="f-meta"><span class="f-name"></span><span class="f-sub"></span></span>' +
         '<span class="f-actions">' +
-          '<button class="ren" title="Rename">' + ICON.pencil + "</button>" +
-          '<button class="up" title="Move up">' + ICON.up + "</button>" +
-          '<button class="down" title="Move down">' + ICON.down + "</button>" +
-          '<button class="rm" title="Remove">' + ICON.x + "</button>" +
+          '<button class="ren" title="Rename folder">' + ICON.pencil + "</button>" +
+          '<button class="rm" title="Remove folder (keeps its files)">' + ICON.x + "</button>" +
         "</span>";
-      li.querySelector(".f-name").textContent = f.title;
-      li.querySelector(".f-sub").textContent = f.name + " · " + wordCount(f.content);
+      li.querySelector(".f-name").textContent = d.name;
+      li.querySelector(".f-sub").textContent = inside.length + " file" + (inside.length === 1 ? "" : "s");
+      var chk = li.querySelector(".fchk");
+      var on = inside.filter(function (f) { return f.included; }).length;
+      chk.checked = inside.length > 0 && on === inside.length;
+      chk.indeterminate = on > 0 && on < inside.length;
+      chk.disabled = !inside.length;
       el.list.appendChild(li);
+
+      if (!open) return;
+      if (!inside.length) {
+        var hint = document.createElement("li");
+        hint.className = "folder-empty";
+        hint.dataset.folder = d.id;
+        hint.textContent = "Empty. Drag files here.";
+        el.list.appendChild(hint);
+      }
+      shown.forEach(function (f) { el.list.appendChild(fileRow(f, true)); });
+    });
+
+    files.forEach(function (f) {
+      if (f.folder === null && matches(f)) el.list.appendChild(fileRow(f, false));
     });
 
     ScrollArea.updateAll();
+  }
+
+  function fileRow(f, inFolder) {
+    var li = document.createElement("li");
+    li.dataset.id = f.id;
+    li.draggable = true;
+    li.className = (f.id === activeId ? "active " : "") + (f.included ? "" : "excluded ") + (inFolder ? "in-folder" : "");
+    li.title = f.name;
+    li.innerHTML =
+      '<span class="handle" title="Drag to reorder or into a folder">' + ICON.grip + "</span>" +
+      '<span class="ord">' + (files.indexOf(f) + 1) + "</span>" +
+      '<input class="chk" type="checkbox" ' + (f.included ? "checked" : "") +
+        ' title="Include in the combined view">' +
+      '<span class="f-meta"><span class="f-name"></span><span class="f-sub"></span></span>' +
+      '<span class="f-actions">' +
+        '<button class="ren" title="Rename">' + ICON.pencil + "</button>" +
+        '<button class="mv" title="Move to folder" aria-haspopup="menu">' + ICON.folderMove + "</button>" +
+        '<button class="up" title="Move up">' + ICON.up + "</button>" +
+        '<button class="down" title="Move down">' + ICON.down + "</button>" +
+        '<button class="rm" title="Remove">' + ICON.x + "</button>" +
+      "</span>";
+    li.querySelector(".f-name").textContent = f.title;
+    li.querySelector(".f-sub").textContent = f.name + " · " + wordCount(f.content);
+    return li;
   }
 
   function move(id, delta) {
     var i = files.map(function (f) { return f.id; }).indexOf(id);
     var j = i + delta;
     if (i < 0 || j < 0 || j >= files.length) return;
+    if (folderOf(files[i]) !== folderOf(files[j])) return;   // stay inside the folder
     var tmp = files[i]; files[i] = files[j]; files[j] = tmp;
     render(); save();
   }
@@ -270,10 +507,15 @@ var App = (function () {
       : files.filter(function (f) { return f.id === activeId; });
   }
 
+  // file header text: "folder / name.md"
+  function docLabel(f) {
+    return (folderOf(f) !== null ? folderById(f.folder).name + " / " : "") + f.name;
+  }
+
   function viewOpts() {
     return {
       titles: el.optTitles.checked, rule: el.optRule.checked,
-      brk: el.optBreak.checked, combined: mode === "combined"
+      brk: el.optBreak.checked, combined: mode === "combined", label: docLabel
     };
   }
 
@@ -290,7 +532,7 @@ var App = (function () {
       if (o.titles) {
         html += '<div class="doc-head">' +
           (o.combined ? '<span class="num">' + (n + 1) + "</span>" : "") +
-          '<span class="fname">' + Markdown.escapeHtml(f.name) + "</span></div>";
+          '<span class="fname">' + Markdown.escapeHtml(docLabel(f)) + "</span></div>";
       }
       html += r.html + "</section>";
     });
@@ -457,82 +699,147 @@ var App = (function () {
       } catch (e) { /* unreadable sheet (e.g. opened via file:// in Chrome) */ }
     });
 
-    var theme = document.documentElement.dataset.theme;
-    var themeMode = document.documentElement.dataset.mode;
+    // "Keep theme" off: a plain classic light page instead of the current look
+    var themed = el.optThemedPdf.checked;
+    var theme = themed ? document.documentElement.dataset.theme : "classic";
+    var themeMode = themed ? document.documentElement.dataset.mode : "light";
     var body = docHtml(currentDocs()).html.replace(/<button class="copy-btn"[^>]*>Copy<\/button>/g, "");
     var active = fileById(activeId);
     var title = cleanFileName(el.docName.value) ||
       (mode === "combined" ? "Combined document" : (active ? active.title : "Document"));
 
     var doc = "<!DOCTYPE html>\n" +
-      '<html lang="en" data-theme="' + theme + '" data-mode="' + themeMode + '"><head><meta charset="utf-8">' +
+      '<html lang="en" data-theme="' + theme + '" data-mode="' + themeMode + '"' +
+      (themed ? ' class="print-themed"' : "") + '><head><meta charset="utf-8">' +
       '<meta name="viewport" content="width=device-width,initial-scale=1">' +
       "<title>" + Markdown.escapeHtml(title) + "</title><style>\n" + css +
       "\nbody{display:block;overflow:auto}" +
       "#content{max-width:860px;margin:0 auto;padding:40px 24px}" +
+      // printing the saved page keeps the theme too
+      (themed ? "@page{margin:0}" : "") +
       "</style></head><body>" +
       '<div id="content" class="md">' + body + "</div></body></html>";
 
     download(exportName() + ".html", doc, "text/html");
   }
 
-  /* ---------- drag & drop reordering ---------- */
-  var dragId = null;
+  // "Keep theme": html.print-themed (themes.css) keeps the theme's
+  // colours, fonts and page decoration instead of plain paper. Hooked to
+  // beforeprint so Ctrl+P follows the toggle too.
+  var pageStyle = null;
+  window.addEventListener("beforeprint", function () {
+    if (!el.optThemedPdf.checked) return;
+    document.documentElement.classList.add("print-themed");
+    // @page can't be scoped to a class, so add it only for this print:
+    // no paper margin, the theme background runs to the edge of the sheet
+    pageStyle = document.createElement("style");
+    pageStyle.textContent = "@page{margin:0}";
+    document.head.appendChild(pageStyle);
+  });
+  window.addEventListener("afterprint", function () {
+    document.documentElement.classList.remove("print-themed");
+    if (pageStyle) { pageStyle.remove(); pageStyle = null; }
+  });
+
+  function printDoc() {
+    var previous = document.title;
+    var restore = function () {
+      document.title = previous;
+      window.removeEventListener("afterprint", restore);
+    };
+    // browsers use document.title as the default "Save as PDF" filename
+    document.title = exportName();
+    window.addEventListener("afterprint", restore);
+    setTimeout(restore, 60000);
+    window.print();
+  }
+
+  /* ---------- drag & drop: reorder files and folders, move into folders ---------- */
+  var dragId = null, dragFolder = null;
 
   function clearMarkers() {
     Array.prototype.forEach.call(el.list.querySelectorAll("li"), function (n) {
-      n.classList.remove("dragging", "drop-before", "drop-after");
+      n.classList.remove("dragging", "drop-before", "drop-after", "drop-into");
     });
+    el.list.classList.remove("drop-out");
+  }
+
+  // where a drop at this pointer position would go
+  function dropTarget(e) {
+    var li = e.target.closest("li");
+    if (dragFolder !== null) {
+      var row = li && (li.classList.contains("folder-row") ? li : null);
+      if (!row || +row.dataset.folder === dragFolder) return null;
+      var r = row.getBoundingClientRect();
+      return { kind: "folder-order", li: row, after: e.clientY >= r.top + r.height / 2 };
+    }
+    if (!li) return { kind: "out" };
+    if (li.classList.contains("folder-row") || li.classList.contains("folder-empty")) {
+      return { kind: "into", li: el.list.querySelector('.folder-row[data-folder="' + li.dataset.folder + '"]'), fid: +li.dataset.folder };
+    }
+    if (+li.dataset.id === dragId) return null;
+    var rr = li.getBoundingClientRect();
+    return { kind: "file", li: li, after: e.clientY >= rr.top + rr.height / 2 };
   }
 
   el.list.addEventListener("dragstart", function (e) {
     var li = e.target.closest("li");
-    if (!li) return;
-    dragId = +li.dataset.id;
+    if (!li || li.classList.contains("renaming")) return;
+    if (li.classList.contains("folder-row")) dragFolder = +li.dataset.folder;
+    else if (li.dataset.id) dragId = +li.dataset.id;
+    else return;
     li.classList.add("dragging");
     e.dataTransfer.effectAllowed = "move";
-    try { e.dataTransfer.setData("text/plain", String(dragId)); } catch (err) {}
+    try { e.dataTransfer.setData("text/plain", li.dataset.id || li.dataset.folder); } catch (err) {}
   });
 
-  el.list.addEventListener("dragend", function () { dragId = null; clearMarkers(); });
+  el.list.addEventListener("dragend", function () { dragId = dragFolder = null; clearMarkers(); });
 
   el.list.addEventListener("dragover", function (e) {
-    if (dragId === null) return;
+    if (dragId === null && dragFolder === null) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = "move";
-    var li = e.target.closest("li");
     Array.prototype.forEach.call(el.list.querySelectorAll("li"), function (n) {
-      n.classList.remove("drop-before", "drop-after");
+      n.classList.remove("drop-before", "drop-after", "drop-into");
     });
-    if (!li || +li.dataset.id === dragId) return;
-    var r = li.getBoundingClientRect();
-    li.classList.add(e.clientY < r.top + r.height / 2 ? "drop-before" : "drop-after");
+    el.list.classList.remove("drop-out");
+    var t = dropTarget(e);
+    if (!t) return;
+    if (t.kind === "into") t.li.classList.add("drop-into");
+    else if (t.kind === "out") { if (folderOf(fileById(dragId)) !== null) el.list.classList.add("drop-out"); }
+    else t.li.classList.add(t.after ? "drop-after" : "drop-before");
   });
 
   el.list.addEventListener("drop", function (e) {
-    if (dragId === null) return;
+    if (dragId === null && dragFolder === null) return;
     e.preventDefault();
     e.stopPropagation();
-    var li = e.target.closest("li");
-    var ids = files.map(function (f) { return f.id; });
-    var from = ids.indexOf(dragId);
-    if (from < 0) { dragId = null; return; }
-    var moved = files.splice(from, 1)[0];
+    var t = dropTarget(e);
+    var fileId = dragId, fid = dragFolder;
+    dragId = dragFolder = null;
+    clearMarkers();
+    if (!t) return;
 
-    if (!li || +li.dataset.id === dragId) {
-      files.push(moved);
-    } else {
-      var r = li.getBoundingClientRect();
-      var after = e.clientY >= r.top + r.height / 2;
-      var to = files.map(function (f) { return f.id; }).indexOf(+li.dataset.id);
-      files.splice(after ? to + 1 : to, 0, moved);
+    if (t.kind === "folder-order") {
+      var d = folderById(fid);
+      folders.splice(folders.indexOf(d), 1);
+      var to = folders.indexOf(folderById(+t.li.dataset.folder));
+      folders.splice(t.after ? to + 1 : to, 0, d);
+      render(); save();
+      return;
     }
-    dragId = null;
-    render();
-    save();
+    if (t.kind === "into") { if (folderOf(fileById(fileId)) !== t.fid) moveToFolder(fileId, t.fid); return; }
+    if (t.kind === "out") { if (folderOf(fileById(fileId)) !== null) moveToFolder(fileId, null); return; }
+
+    // dropped next to another file: take that file's place and its folder
+    var moved = fileById(fileId), target = fileById(+t.li.dataset.id);
+    files.splice(files.indexOf(moved), 1);
+    var at = files.indexOf(target);
+    files.splice(t.after ? at + 1 : at, 0, moved);
+    moved.folder = folderOf(target);
+    render(); save();
   });
 
-  /* ---------- events ---------- */
   function setMode(m) {
     mode = m;
     $("modeSingle").setAttribute("aria-pressed", String(m === "single"));
@@ -560,6 +867,9 @@ var App = (function () {
       files.sort(function (a, b) {
         return a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: "base" });
       });
+      folders.sort(function (a, b) {
+        return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+      });
       render(); save(); toast("Sorted A to Z");
     };
 
@@ -574,14 +884,16 @@ var App = (function () {
     $("btnClear").onclick = function () {
       if (!files.length) return;
       if (!confirm("Remove all " + files.length + " file(s) from the viewer?")) return;
-      files = []; activeId = null; render(); save();
+      files = []; folders = []; activeId = null; render(); save();
     };
 
     el.search.oninput = function (e) { filter = e.target.value; renderList(); };
+    $("btnNewFolder").onclick = newFolder;
 
     [el.optTitles, el.optRule, el.optBreak, el.optOutline].forEach(function (c) {
       c.onchange = function () { render(); save(); };
     });
+    el.optThemedPdf.onchange = save;
 
     el.docName.oninput = function () {
       save();
@@ -596,23 +908,27 @@ var App = (function () {
     };
     $("btnExportHtml").onclick = exportHtml;
 
-    // browsers use document.title as the default "Save as PDF" filename
-    $("btnPrint").onclick = function () {
-      var previous = document.title;
-      var restore = function () {
-        document.title = previous;
-        window.removeEventListener("afterprint", restore);
-      };
-      document.title = exportName();
-      window.addEventListener("afterprint", restore);
-      setTimeout(restore, 60000);
-      window.print();
-    };
+    $("btnPrint").onclick = printDoc;
 
     el.list.addEventListener("click", function (e) {
       var li = e.target.closest("li");
-      if (!li) return;
+      if (!li || li.classList.contains("renaming") || li.classList.contains("folder-empty")) return;
+
+      if (li.classList.contains("folder-row")) {
+        var fid = +li.dataset.folder, d = folderById(fid);
+        if (e.target.closest(".ren")) { renameFolder(fid); return; }
+        if (e.target.closest(".rm")) { removeFolder(fid); return; }
+        if (e.target.classList.contains("fchk")) {
+          filesIn(fid).forEach(function (f) { f.included = e.target.checked; });
+          render(); save();
+          return;
+        }
+        if (d) { d.open = !d.open; renderList(); save(); }
+        return;
+      }
+
       var id = +li.dataset.id;
+      if (e.target.closest(".mv")) { openMoveMenu(id, e.target.closest(".mv")); return; }
 
       if (e.target.closest(".up")) { move(id, -1); return; }
       if (e.target.closest(".down")) { move(id, 1); return; }

@@ -117,7 +117,7 @@ var Editor = (function () {
     if (!tipSeen()) {
       html += '<div class="edit-tip" role="note"><span>' +
         (isTouch()
-          ? "<b>Tap a block</b> to show its tools, tap again to edit &middot; drag the <b>&#8942;&#8942;</b> handle to move it &middot; <b>Insert</b> adds elements."
+          ? "<b>Tap a block</b> to edit it &middot; the bar above the keyboard formats text and <b>Done</b> finishes &middot; the arrows under a block move it &middot; <b>Insert</b> adds elements."
           : "<b>Click any block</b> to edit it &middot; drag the <b>&#8942;&#8942;</b> handle to move it &middot; use <b>+</b> or the Insert bar to add elements. " +
             'Press <span class="kbd-hint">?</span> for shortcuts.') +
         "</span>" +
@@ -130,7 +130,7 @@ var Editor = (function () {
       if (o.titles) {
         html += '<div class="doc-head">' +
           (o.combined ? '<span class="num">' + (n + 1) + "</span>" : "") +
-          '<span class="fname">' + esc(f.name) + "</span></div>";
+          '<span class="fname">' + esc(o.label ? o.label(f) : f.name) + "</span></div>";
       }
       blocksOf(f).forEach(function (b, i) { html += cardHtml(f, b, i); });
       html += '<div class="blk-end" data-file="' + f.id + '">' +
@@ -208,7 +208,8 @@ var Editor = (function () {
     ta.addEventListener("keydown", function (e) {
       if (e.key === "Escape") { e.preventDefault(); cancelEdit(); }
       else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitEdit(); }
-      else if (e.key === "Tab") { e.preventDefault(); insertText(ta, "  "); }
+      else if (e.key === "Tab") { e.preventDefault(); if (e.shiftKey) outdent(ta); else insertText(ta, "  "); }
+      else if (e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) { continueList(e, ta); }
       else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && /^[bik]$/i.test(e.key)) {
         e.preventDefault(); e.stopPropagation();
         format(ta, e.key.toLowerCase() === "b" ? "bold" : e.key.toLowerCase() === "i" ? "italic" : "link");
@@ -441,7 +442,9 @@ var Editor = (function () {
       if (!enabled || view !== "blocks") return;
       var h = e.target.closest(".blk-handle");
       if (!h) return;
-      if (e.pointerType && e.pointerType !== "mouse") touchDrag(e, h.closest(".blk"));
+      var card = h.closest(".blk");
+      // (touchDrag finishes an edit in progress first)
+      if (e.pointerType && e.pointerType !== "mouse") touchDrag(e, card);
       else h.closest(".blk").draggable = true;
     });
     document.addEventListener("pointerup", function () {
@@ -524,7 +527,6 @@ var Editor = (function () {
       if (!card || card.classList.contains("editing")) return;
       if (e.target.closest("a, button, input, .blk-gutter")) return;
       if (window.getSelection && String(window.getSelection()).length) return; // selecting text
-      if (isTouch() && !card.classList.contains("sel")) { selectCard(card); return; }
       startEdit(card);
     });
   }
@@ -821,6 +823,13 @@ var Editor = (function () {
     insertText(ta, pre + md + post);
   }
 
+  function indent(ta) {
+    var r = lineRange(ta);
+    var out = ta.value.slice(r.s, r.e).replace(/^/gm, "  ");
+    ta.setSelectionRange(r.s, r.e);
+    insertText(ta, out);
+  }
+
   function outdent(ta) {
     var r = lineRange(ta);
     var text = ta.value.slice(r.s, r.e);
@@ -931,11 +940,128 @@ var Editor = (function () {
     else renderBlocks(docs, o);
   }
 
+  /* =====================================================================
+     Touch keyboard bar: formatting buttons + Done, pinned just above the
+     on-screen keyboard while a block or the source text is being edited.
+     ===================================================================== */
+  var KB_ACTS = [
+    { act: "bold",   label: "<b>B</b>",      title: "Bold" },
+    { act: "italic", label: "<i>I</i>",      title: "Italic" },
+    { act: "strike", label: "<s>S</s>",      title: "Strikethrough" },
+    { act: "code",   label: "&lt;/&gt;",     title: "Inline code" },
+    { act: "link",   label: "Link",          title: "Link" },
+    { sep: true },
+    { act: "h1", label: "H1", title: "Heading 1" },
+    { act: "h2", label: "H2", title: "Heading 2" },
+    { act: "h3", label: "H3", title: "Heading 3" },
+    { sep: true },
+    { act: "ul",      label: "&bull; List", title: "Bulleted list" },
+    { act: "ol",      label: "1. List",     title: "Numbered list" },
+    { act: "task",    label: "&#9745;",     title: "Task list" },
+    { act: "outdent", label: "&#8676;",     title: "Outdent" },
+    { act: "indent",  label: "&#8677;",     title: "Indent" },
+    { sep: true },
+    { act: "quote", label: "&ldquo; Quote", title: "Quote" },
+    { act: "block", label: "{ }",           title: "Code block" }
+  ];
+  var kb = null;             // { bar, ta }
+
+  function isTextInput(n) { return !!n && n.matches && n.matches(".blk-input, .src-input"); }
+
+  function buildKbBar() {
+    var bar = document.createElement("div");
+    bar.className = "kb-bar";
+    bar.setAttribute("role", "toolbar");
+    bar.setAttribute("aria-label", "Formatting");
+    bar.hidden = true;
+    bar.innerHTML =
+      '<div class="kb-scroll">' +
+        KB_ACTS.map(function (b) {
+          return b.sep ? '<span class="kb-sep"></span>'
+            : '<button type="button" tabindex="-1" data-kb="' + b.act + '" title="' + b.title +
+              '" aria-label="' + b.title + '">' + b.label + "</button>";
+        }).join("") +
+      "</div>" +
+      '<button type="button" tabindex="-1" class="kb-done" data-kb="done">Done</button>';
+    document.body.appendChild(bar);
+    kb = { bar: bar, ta: null };
+
+    // keep the focus (and the keyboard) in the text while tapping buttons
+    bar.addEventListener("mousedown", function (e) { e.preventDefault(); });
+    bar.addEventListener("click", function (e) {
+      var b = e.target.closest("button[data-kb]");
+      var ta = kb.ta;
+      if (!b || !ta || !document.body.contains(ta)) return;
+      var act = b.dataset.kb;
+      if (act === "done") {
+        if (editing && editing.ta === ta) commitEdit(); else ta.blur();
+        hideKbBar();
+        return;
+      }
+      if (act === "indent") indent(ta);
+      else if (act === "outdent") outdent(ta);
+      else format(ta, act);
+      if (ta.classList.contains("blk-input")) autosize(ta);
+      keepCaretVisible(ta);
+    });
+
+    document.addEventListener("focusin", function (e) {
+      if (!isTouch() || !isTextInput(e.target)) return;
+      kb.ta = e.target;
+      bar.hidden = false;
+      document.body.classList.add("kb-on");
+      placeKbBar();
+      setTimeout(function () { keepCaretVisible(kb.ta); }, 300);   // after the keyboard slides up
+    });
+    document.addEventListener("focusout", function () {
+      setTimeout(function () { if (!isTextInput(document.activeElement)) hideKbBar(); }, 0);
+    });
+    document.addEventListener("input", function (e) {
+      if (kb.ta && e.target === kb.ta) keepCaretVisible(kb.ta);
+    });
+    if (window.visualViewport) {
+      visualViewport.addEventListener("resize", placeKbBar);
+      visualViewport.addEventListener("scroll", placeKbBar);
+    }
+  }
+
+  function hideKbBar() {
+    if (!kb) return;
+    kb.bar.hidden = true;
+    kb.ta = null;
+    document.body.classList.remove("kb-on");
+  }
+
+  // iOS keeps fixed elements behind the keyboard: lift the bar by the part
+  // of the layout viewport the keyboard covers (0 where the page resizes)
+  function placeKbBar() {
+    if (!kb || kb.bar.hidden) return;
+    var vv = window.visualViewport;
+    var covered = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
+    kb.bar.style.bottom = covered + "px";
+    document.body.style.setProperty("--kb-space", (covered + kb.bar.offsetHeight) + "px");
+  }
+
+  // scroll so the line being typed is not hidden under the bar / keyboard
+  function keepCaretVisible(ta) {
+    if (!kb || kb.bar.hidden || !ta || !ta.classList.contains("blk-input")) return;
+    var vv = window.visualViewport;
+    var bottom = (vv ? vv.offsetTop + vv.height : window.innerHeight) - kb.bar.offsetHeight - 12;
+    var r = ta.getBoundingClientRect();
+    // caret line: estimate from how far into the text it sits
+    var lines = ta.value.slice(0, ta.selectionEnd).split("\n").length;
+    var total = ta.value.split("\n").length || 1;
+    var y = r.top + (r.height * lines) / total;
+    var scroller = document.getElementById("viewport");
+    if (y > bottom && scroller) scroller.scrollTop += y - bottom;
+  }
+
   function init(appApi) {
     api = appApi;
     container = api.container;
     buildMenu();
     buildBar();
+    buildKbBar();
     bindBlockEvents();
     syncChrome();
   }

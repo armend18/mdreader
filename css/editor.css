@@ -208,7 +208,7 @@ body.is-dragging .blk-tools,body.is-dragging .blk-gutter{opacity:0 !important}
 
 /* ---------- print: editing chrome disappears ---------- */
 @media print{
-  #editbar,.menu,.blk-gutter,.blk-tools,.blk-end,.blk-hint,.src-pane{display:none !important}
+  #editbar,.menu,.kb-bar,.blk-gutter,.blk-tools,.blk-end,.blk-hint,.src-pane{display:none !important}
   .blk{margin:0;padding:0;border:0 !important;background:none !important;box-shadow:none !important}
   .blk + .blk{margin-top:0}
   #content.is-source{height:auto;padding:0}

@@ -58,8 +58,12 @@
     </button>
     <div class="dd-menu" role="menu" hidden>
       <button role="menuitem" id="btnExportMd"><b>Markdown</b><small>.md file, ready to edit anywhere</small></button>
-      <button role="menuitem" id="btnExportHtml"><b>Web page</b><small>standalone .html with the current theme</small></button>
+      <button role="menuitem" id="btnExportHtml"><b>Web page</b><small>standalone .html file</small></button>
       <button role="menuitem" id="btnPrint"><b>Print / PDF</b><small>use "Save as PDF" in the print dialog</small></button>
+      <label class="set-row dd-toggle" title="On: web pages and PDFs keep the theme's background, colours and fonts. Off: plain black on white. Markdown files are plain text either way.">
+        <span><b>Keep theme</b><small>web page and PDF get the theme's colours and fonts</small></span>
+        <input type="checkbox" class="toggle" id="optThemedPdf" checked>
+      </label>
     </div>
   </div>
 
@@ -177,7 +181,12 @@
 <main>
   <div id="scrim" hidden></div>
   <aside id="sidebar">
-    <div class="side-head">Files <span class="count" id="fileCount">0</span></div>
+    <div class="side-head">Files <span class="count" id="fileCount">0</span>
+      <button class="mini side-add" id="btnNewFolder" title="New folder">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 10v6M9 13h6"/></svg>
+        Folder
+      </button>
+    </div>
     <div class="side-tools">
       <input type="search" id="search" placeholder="Filter by name..." autocomplete="off">
       <button class="mini" id="btnSortAZ" title="Sort A to Z">A&darr;</button>

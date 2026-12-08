@@ -311,3 +311,51 @@ html[data-theme="cat"] .src-preview-wrap,html[data-theme="cat"] .src-pane{backgr
   html[data-theme] #content:not(.is-source){margin:0;border:0;box-shadow:none;background:none;padding:0}
   html[data-theme] #content::before,html[data-theme] #content::after{display:none}
 }
+
+/* =====================================================================
+   THEMED PDF (Export > Themed PDF). app.js adds html.print-themed and
+   @page{margin:0} for the length of the print, so the theme background
+   reaches the paper edge. Padding is cloned onto every page fragment,
+   so each page gets its own margins (and, for comic, its own panel).
+   ===================================================================== */
+@media print{
+  html.print-themed,html.print-themed *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  html.print-themed,html.print-themed body{background:var(--bg) !important;height:auto}
+  html.print-themed #viewport{background:none !important}
+  html.print-themed[data-theme] #content:not(.is-source),
+  html.print-themed #content{
+    max-width:none;margin:0;padding:16mm 18mm;border:0;border-radius:0;box-shadow:none;
+    background:var(--bg);
+    -webkit-box-decoration-break:clone;box-decoration-break:clone;
+  }
+  html.print-themed .doc.page-break{break-before:page}
+
+  /* comic: every page is a panel on halftone paper */
+  html.print-themed[data-theme="comic"],html.print-themed[data-theme="comic"] body{background:var(--dots-bg) !important}
+  html.print-themed[data-theme="comic"] #content:not(.is-source){
+    padding:calc(9mm + 3px + 10mm) calc(9mm + 3px + 12mm);
+    background:var(--bg);
+    box-shadow:inset 0 0 0 9mm var(--dots-bg),inset 0 0 0 calc(9mm + 3px) var(--ink);
+  }
+
+  /* notepad: ruled paper with the red margin line, binding on page one */
+  /* (hard-stop gradients come out smeared in Chrome's PDF output, so the
+     rules are a small tiled gradient and the margin line is inset shadows) */
+  html.print-themed[data-theme="notepad"] #content:not(.is-source){
+    padding:56px 18mm 28px calc(18mm + 14px);line-height:28px;
+    background-color:var(--bg);
+    background-image:linear-gradient(to bottom,transparent 27px,var(--rule) 27px);
+    background-size:100% 28px;background-position:0 0;
+    box-shadow:inset calc(18mm - 4px) 0 0 0 var(--bg),inset calc(18mm - 2px) 0 0 0 var(--margin);
+  }
+  html.print-themed[data-theme="notepad"] .md strong{background:none;box-shadow:inset 0 -.5em 0 var(--hilite)}
+  html.print-themed[data-theme="notepad"] #content:not(.is-source)::before{display:block;height:22px}
+  html.print-themed[data-theme="notepad"] .md blockquote{transform:none}
+
+  /* cat: soft paper with faint paw prints */
+  html.print-themed[data-theme="cat"] #content:not(.is-source){
+    background-color:var(--bg);
+    background-image:var(--paw-faint),var(--paw-faint);
+    background-size:46px 46px,46px 46px;background-position:0 0,23px 23px;
+  }
+}

@@ -65,7 +65,7 @@
       if (b && !b.hasAttribute("data-mode")) { closeAll(); btn.focus(); }
     });
     menu.addEventListener("keydown", function (e) {
-      var items = Array.prototype.slice.call(menu.querySelectorAll("button:not([disabled])"));
+      var items = Array.prototype.slice.call(menu.querySelectorAll("button:not([disabled]), input:not([disabled])"));
       var i = items.indexOf(document.activeElement);
       if (e.key === "Escape") { e.preventDefault(); closeAll(); btn.focus(); }
       else if (e.key === "ArrowDown") { e.preventDefault(); items[(i + 1) % items.length].focus(); }
@@ -273,7 +273,7 @@
   // picking a file or a heading on a phone closes its drawer
   $("fileList").addEventListener("click", function (e) {
     if (!mq.matches) return;
-    if (!e.target.closest("li") || e.target.closest(".f-actions, .chk, .handle")) return;
+    if (!e.target.closest("li") || e.target.closest(".f-actions, .chk, .handle, .renaming, .folder-row, .folder-empty")) return;
     sidebar.classList.add("collapsed");
   });
   $("outline").addEventListener("click", function (e) {
