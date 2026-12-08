@@ -128,4 +128,109 @@
     else if (e.key === ",") { e.preventDefault(); openDlg(settingsDlg); }
     else if (e.key.toLowerCase() === "t" && !anyOpen()) { nextTheme(); }
   });
+
+  /* =====================================================================
+     Phone layout: secondary header controls move into a "more" sheet,
+     the file list and the outline become slide-in drawers.
+     The same elements are moved (not copied), so their handlers keep working.
+     ===================================================================== */
+  var mq = matchMedia("(max-width: 720px)");
+  var sheet = $("moreSheet"), btnMore = $("btnMore"), btnOutline = $("btnOutline");
+  var sidebar = $("sidebar"), outlineWrap = $("outlineWrap"), scrim = $("scrim");
+  var body = document.body;
+
+  var movable = ["btnAdd", "btnNew", "nameField", "ddExport", "ddTheme", "btnSettings", "btnHelp"].map($);
+  var slots = movable.map(function (node) {
+    var slot = document.createElement("span");
+    slot.hidden = true;
+    node.parentNode.insertBefore(slot, node);
+    return slot;
+  });
+
+  function setSheet(open) {
+    sheet.hidden = !open;
+    btnMore.setAttribute("aria-expanded", String(open));
+    if (!open) closeAll();
+  }
+
+  function setOutline(open) {
+    body.classList.toggle("outline-open", open);
+    btnOutline.setAttribute("aria-expanded", String(open));
+    syncScrim();
+  }
+
+  function closeDrawers() {
+    sidebar.classList.add("collapsed");
+    setOutline(false);
+  }
+
+  function syncScrim() {
+    var drawer = mq.matches && (!sidebar.classList.contains("collapsed") || body.classList.contains("outline-open"));
+    scrim.hidden = !drawer;
+    body.classList.toggle("drawer-open", drawer);
+    btnOutline.hidden = outlineWrap.classList.contains("collapsed");
+  }
+
+  function layout() {
+    if (mq.matches) {
+      movable.forEach(function (node) { sheet.appendChild(node); });
+      sidebar.classList.add("collapsed");       // start with the page, not the file list
+    } else {
+      movable.forEach(function (node, i) { slots[i].parentNode.insertBefore(node, slots[i].nextSibling); });
+      setSheet(false);
+      setOutline(false);
+    }
+    syncScrim();
+  }
+
+  btnMore.addEventListener("click", function () {
+    setSheet(sheet.hidden);
+    if (!sheet.hidden) closeDrawers();
+  });
+  btnOutline.addEventListener("click", function () {
+    var open = !body.classList.contains("outline-open");
+    sidebar.classList.add("collapsed");
+    setSheet(false);
+    setOutline(open);
+  });
+  $("btnSidebar").addEventListener("click", function () {
+    if (mq.matches) { setSheet(false); setOutline(false); }
+  });
+
+  // close the sheet after an action; keep it open for menus and theme previews
+  sheet.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (b && !b.hasAttribute("aria-haspopup") && !b.hasAttribute("data-theme")) setSheet(false);
+  });
+  document.addEventListener("pointerdown", function (e) {
+    if (!sheet.hidden && !sheet.contains(e.target) && !btnMore.contains(e.target)) setSheet(false);
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape" || anyOpen()) return;
+    if (!sheet.hidden) setSheet(false);
+    else if (mq.matches) closeDrawers();
+  });
+
+  scrim.addEventListener("click", closeDrawers);
+
+  // picking a file or a heading on a phone closes its drawer
+  $("fileList").addEventListener("click", function (e) {
+    if (!mq.matches) return;
+    if (!e.target.closest("li") || e.target.closest(".f-actions, .chk, .handle")) return;
+    sidebar.classList.add("collapsed");
+  });
+  $("outline").addEventListener("click", function (e) {
+    if (mq.matches && e.target.closest("a")) setOutline(false);
+  });
+
+  // the app toggles these classes itself; follow along for the scrim
+  if (window.MutationObserver) {
+    var mo = new MutationObserver(syncScrim);
+    mo.observe(sidebar, { attributes: true, attributeFilter: ["class"] });
+    mo.observe(outlineWrap, { attributes: true, attributeFilter: ["class"] });
+  }
+
+  if (mq.addEventListener) mq.addEventListener("change", layout);
+  else if (mq.addListener) mq.addListener(layout);
+  layout();
 })();

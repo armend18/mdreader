@@ -49,6 +49,10 @@ var Editor = (function () {
 
   var esc = function (s) { return Markdown.escapeHtml(s); };
 
+  // touch screens have no hover: tools appear on the tapped (selected) block
+  var touchMq = window.matchMedia ? matchMedia("(hover: none)") : { matches: false };
+  function isTouch() { return touchMq.matches; }
+
   /* ---------- content helpers ---------- */
   function blocksOf(f) { return Markdown.splitBlocks(f.content); }
 
@@ -111,9 +115,12 @@ var Editor = (function () {
     editing = null;
     var html = "";
     if (!tipSeen()) {
-      html += '<div class="edit-tip" role="note"><span><b>Click any block</b> to edit it &middot; ' +
-        "drag the <b>&#8942;&#8942;</b> handle to move it &middot; use <b>+</b> or the Insert bar to add elements. " +
-        'Press <span class="kbd-hint">?</span> for shortcuts.</span>' +
+      html += '<div class="edit-tip" role="note"><span>' +
+        (isTouch()
+          ? "<b>Tap a block</b> to show its tools, tap again to edit &middot; drag the <b>&#8942;&#8942;</b> handle to move it &middot; <b>Insert</b> adds elements."
+          : "<b>Click any block</b> to edit it &middot; drag the <b>&#8942;&#8942;</b> handle to move it &middot; use <b>+</b> or the Insert bar to add elements. " +
+            'Press <span class="kbd-hint">?</span> for shortcuts.') +
+        "</span>" +
         '<button type="button" class="tip-close">Got it</button></div>';
     }
     docs.forEach(function (f, n) {
@@ -433,7 +440,9 @@ var Editor = (function () {
     container.addEventListener("pointerdown", function (e) {
       if (!enabled || view !== "blocks") return;
       var h = e.target.closest(".blk-handle");
-      if (h) h.closest(".blk").draggable = true;
+      if (!h) return;
+      if (e.pointerType && e.pointerType !== "mouse") touchDrag(e, h.closest(".blk"));
+      else h.closest(".blk").draggable = true;
     });
     document.addEventListener("pointerup", function () {
       Array.prototype.forEach.call(container.querySelectorAll('.blk[draggable="true"]'),
@@ -515,8 +524,73 @@ var Editor = (function () {
       if (!card || card.classList.contains("editing")) return;
       if (e.target.closest("a, button, input, .blk-gutter")) return;
       if (window.getSelection && String(window.getSelection()).length) return; // selecting text
+      if (isTouch() && !card.classList.contains("sel")) { selectCard(card); return; }
       startEdit(card);
     });
+  }
+
+  function selectCard(card) {
+    Array.prototype.forEach.call(container.querySelectorAll(".blk.sel"), function (c) {
+      if (c !== card) c.classList.remove("sel");
+    });
+    card.classList.add("sel");
+    lastSpot = { fileId: +card.dataset.file, index: +card.dataset.index };
+  }
+
+  /* ---------- touch dragging (HTML5 drag & drop does not fire on touch) ---------- */
+  function touchDrag(e, card) {
+    e.preventDefault();
+    var fileId = +card.dataset.file, index = +card.dataset.index;
+    if (editing) {
+      commitEdit();
+      card = cardFor(fileId, index);
+      if (!card) return;
+    }
+    var handle = card.querySelector(".blk-handle");
+    var vp = document.getElementById("viewport");
+    var prevBehavior = vp.style.scrollBehavior;
+    var x = e.clientX, y = e.clientY, target = null, raf = 0, moved = false, done = false;
+
+    vp.style.scrollBehavior = "auto";
+    card.classList.add("dragging", "lifted");
+    document.body.classList.add("is-dragging");
+    try { handle.setPointerCapture(e.pointerId); } catch (err) {}
+
+    function update() {
+      var el = document.elementFromPoint(x, y);
+      clearDropMarks();
+      target = el && container.contains(el) ? dropTarget({ target: el, clientY: y }) : null;
+      if (target) target.el.classList.add(target.cls);
+    }
+    // scroll the page while the finger is near the top / bottom edge
+    function tick() {
+      if (done) return;
+      var r = vp.getBoundingClientRect(), edge = 72, d = 0;
+      if (y < r.top + edge) d = -Math.ceil((r.top + edge - y) / 6);
+      else if (y > r.bottom - edge) d = Math.ceil((y - (r.bottom - edge)) / 6);
+      if (d && moved) { vp.scrollTop += d; update(); }
+      raf = requestAnimationFrame(tick);
+    }
+    function onMove(ev) { x = ev.clientX; y = ev.clientY; moved = true; update(); }
+    function finish(drop) {
+      if (done) return;
+      done = true;
+      cancelAnimationFrame(raf);
+      handle.removeEventListener("pointermove", onMove);
+      handle.removeEventListener("pointerup", onUp);
+      handle.removeEventListener("pointercancel", onCancel);
+      vp.style.scrollBehavior = prevBehavior;
+      card.classList.remove("dragging", "lifted");
+      document.body.classList.remove("is-dragging");
+      clearDropMarks();
+      if (drop && moved && target) moveBlock(fileId, index, target.fileId, target.index);
+    }
+    function onUp() { finish(true); }
+    function onCancel() { finish(false); }
+    handle.addEventListener("pointermove", onMove);
+    handle.addEventListener("pointerup", onUp);
+    handle.addEventListener("pointercancel", onCancel);
+    raf = requestAnimationFrame(tick);
   }
 
   function clearDropMarks() {
@@ -565,6 +639,10 @@ var Editor = (function () {
     if (!f) { container.innerHTML = ""; src = null; return; }
 
     container.innerHTML =
+      '<div class="segmented small src-tabs mobile-only" role="group" aria-label="Pane">' +
+        '<button type="button" data-pane="write" aria-pressed="true">Write</button>' +
+        '<button type="button" data-pane="preview" aria-pressed="false">Preview</button>' +
+      "</div>" +
       '<div class="src-split">' +
         '<div class="src-pane">' +
           '<div class="fmt-bar">' +
@@ -604,6 +682,17 @@ var Editor = (function () {
       if (max > 0) wrap.scrollTop = (ta.scrollTop / max) * (wrap.scrollHeight - wrap.clientHeight);
     }, { passive: true });
     preview.parentNode.addEventListener("scroll", function () { api.updateSpy(); }, { passive: true });
+
+    container.querySelector(".src-tabs").addEventListener("click", function (e) {
+      var b = e.target.closest("button[data-pane]");
+      if (!b) return;
+      var preview = b.dataset.pane === "preview";
+      if (preview) updatePreview();
+      container.querySelector(".src-split").classList.toggle("show-preview", preview);
+      Array.prototype.forEach.call(this.querySelectorAll("button"), function (x) {
+        x.setAttribute("aria-pressed", String(x === b));
+      });
+    });
 
     container.querySelector(".fmt-bar").addEventListener("click", function (e) {
       var b = e.target.closest("button[data-fmt]");
@@ -791,6 +880,13 @@ var Editor = (function () {
       document.body.classList.add("is-dragging");
     });
     pal.addEventListener("dragend", endDrag);
+
+    document.getElementById("btnInsert").onclick = function () {
+      if (!menu.hidden) { closeMenu(); return; }
+      if (view === "source") { openMenu(this, {}); return; }
+      var spot = defaultSpot();
+      if (spot) openMenu(this, spot);
+    };
 
     document.getElementById("viewBlocks").onclick = function () { setView("blocks"); };
     document.getElementById("viewSource").onclick = function () { setView("source"); };

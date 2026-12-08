@@ -14,6 +14,8 @@ files never leave your machine (they are kept in `localStorage`).
 - Undo / redo (`Ctrl+Z` / `Ctrl+Shift+Z`) and an outline panel.
 - Themes: Light, Dark, Comic book, Notepad and Cat (`T` cycles them).
 - Press `?` for all keyboard shortcuts.
+- Works on phones: compact header with a **⋯** menu, slide-in file list and
+  contents, tap-to-select blocks with touch dragging, Write / Preview tabs in Source.
 - Export `.md` or standalone `.html`, or print / save as PDF.
 
 ## Project layout
@@ -23,11 +25,12 @@ index.html        markup
 css/styles.css    viewer styles
 css/editor.css    editor components
 css/themes.css    Comic book, Notepad and Cat themes
+css/mobile.css    phone and touch-screen layout
 js/markdown.js    markdown parser + block splitter (no dependencies)
 js/scrollarea.js  overlay scrollbars
 js/editor.js      edit mode (blocks + source views)
 js/app.js         app state, sidebar, rendering, exports
-js/ui.js          menus, theme picker, shortcuts dialog
+js/ui.js          menus, theme picker, dialogs, phone layout
 ```
 
 ## Deploy to GitHub Pages

@@ -198,8 +198,7 @@ body.is-dragging .blk-tools,body.is-dragging .blk-gutter{opacity:0 !important}
   .src-split{grid-template-columns:1fr;grid-template-rows:1fr 1fr}
   .blk{margin:0 -8px;padding:6px 8px 6px 30px}
   .blk-gutter{left:2px;flex-direction:column}
-  .blk-tools{opacity:1;pointer-events:auto;position:static;justify-content:flex-end;
-    box-shadow:none;border:0;background:transparent;margin-top:4px}
+  .blk-tools{right:4px}
   .blk-end{margin:14px -8px 0}
   .palette{order:10;width:100%;overflow-x:auto;flex-wrap:nowrap;padding-bottom:2px}
 }
