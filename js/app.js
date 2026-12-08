@@ -33,6 +33,7 @@ var App = (function () {
         docName: el.docName.value,
         editor: Editor.state(),
         theme: document.documentElement.dataset.theme,
+        themeMode: document.documentElement.dataset.modePref,
         opts: {
           titles: el.optTitles.checked, rule: el.optRule.checked,
           brk: el.optBreak.checked, outline: el.optOutline.checked
@@ -55,10 +56,18 @@ var App = (function () {
   function load() {
     var s = null;
     try { s = JSON.parse(localStorage.getItem(STORE_KEY) || "null"); } catch (e) {}
-    var known = ["light", "dark", "comic", "notepad", "cat"];
-    document.documentElement.dataset.theme =
-      (s && known.indexOf(s.theme) !== -1) ? s.theme
-        : (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    // style (classic | comic | notepad | cat) and brightness (light | dark | auto)
+    var root = document.documentElement;
+    var theme = s && s.theme, pref = s && s.themeMode;
+    // older saves had one combined setting: "light" / "dark", or a style that was light only
+    if (theme === "light" || theme === "dark") { pref = pref || theme; theme = "classic"; }
+    else if (theme && !pref) pref = "light";
+    if (["classic", "comic", "notepad", "cat"].indexOf(theme) === -1) theme = "classic";
+    if (["light", "dark", "auto"].indexOf(pref) === -1) pref = "auto";
+    root.dataset.theme = theme;
+    root.dataset.modePref = pref;
+    root.dataset.mode = pref === "auto"
+      ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : pref;
     if (!s) return;
     files = Array.isArray(s.files) ? s.files : [];
     files.forEach(function (f) {
@@ -449,13 +458,14 @@ var App = (function () {
     });
 
     var theme = document.documentElement.dataset.theme;
+    var themeMode = document.documentElement.dataset.mode;
     var body = docHtml(currentDocs()).html.replace(/<button class="copy-btn"[^>]*>Copy<\/button>/g, "");
     var active = fileById(activeId);
     var title = cleanFileName(el.docName.value) ||
       (mode === "combined" ? "Combined document" : (active ? active.title : "Document"));
 
     var doc = "<!DOCTYPE html>\n" +
-      '<html lang="en" data-theme="' + theme + '"><head><meta charset="utf-8">' +
+      '<html lang="en" data-theme="' + theme + '" data-mode="' + themeMode + '"><head><meta charset="utf-8">' +
       '<meta name="viewport" content="width=device-width,initial-scale=1">' +
       "<title>" + Markdown.escapeHtml(title) + "</title><style>\n" + css +
       "\nbody{display:block;overflow:auto}" +
