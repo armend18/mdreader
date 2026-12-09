@@ -196,7 +196,7 @@
   var sidebar = $("sidebar"), outlineWrap = $("outlineWrap"), scrim = $("scrim");
   var body = document.body;
 
-  var movable = ["btnAdd", "btnNew", "nameField", "ddExport", "ddTheme", "btnSettings", "btnHelp"].map($);
+  var movable = ["btnAdd", "btnNew", "nameField", "ddExport", "zoomCtl", "ddTheme", "btnSettings", "btnHelp"].map($);
   var slots = movable.map(function (node) {
     var slot = document.createElement("span");
     slot.hidden = true;
@@ -257,7 +257,7 @@
   // close the sheet after an action; keep it open for menus and theme previews
   sheet.addEventListener("click", function (e) {
     var b = e.target.closest("button");
-    if (b && !b.hasAttribute("aria-haspopup") && !b.hasAttribute("data-theme") && !b.hasAttribute("data-mode")) setSheet(false);
+    if (b && !b.hasAttribute("aria-haspopup") && !b.hasAttribute("data-theme") && !b.hasAttribute("data-mode") && !b.closest(".zoom-ctl")) setSheet(false);
   });
   document.addEventListener("pointerdown", function (e) {
     if (!sheet.hidden && !sheet.contains(e.target) && !btnMore.contains(e.target)) setSheet(false);

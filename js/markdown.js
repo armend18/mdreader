@@ -17,8 +17,69 @@ var Markdown = (function () {
   function safeUrl(url) {
     var flat = url.replace(/[\u0000-\u0020]/g, "").toLowerCase();
     if (/^(javascript|vbscript|file):/.test(flat)) return "#";
-    if (/^data:/.test(flat) && !/^data:image\/(png|jpe?g|gif|webp|bmp|svg\+xml)/.test(flat)) return "#";
+    if (/^data:/.test(flat) && !/^data:(image\/(png|jpe?g|gif|webp|bmp|svg\+xml|avif)|video\/(mp4|webm|ogg|quicktime|x-m4v))/.test(flat)) return "#";
     return url;
+  }
+
+  /* ---------- pictures and videos: ![description](address) ----------
+     address can be a picture, a video file (.mp4 .webm ...), a YouTube or
+     Vimeo link, or media:i-... / media:v-... (a file stored in this
+     browser, filled in by media.js). alt / src / title arrive escaped. */
+  var RE_YT = /^https?:\/\/(?:www\.|m\.|music\.)?(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#]*&)?v=|embed\/|shorts\/|live\/|v\/)|youtu\.be\/)([\w-]{6,20})/i;
+  var RE_VIMEO = /^https?:\/\/(?:www\.|player\.)?vimeo\.com\/(?:video\/|channels\/[\w-]+\/)?(\d{5,12})/i;
+  var RE_VIDEO_FILE = /\.(mp4|webm|ogv|mov|m4v)(?:[?#]|$)/i;
+
+  // optional size at the end of the description:  ![photo|50%](...)  or  ![photo|320](...)
+  // and/or a position:  ![photo|50%|center](...)   (left is the default)
+  var RE_MEDIA_OPT = /\s*\|\s*(\d{1,4}(?:%|px)?|left|center|centre|right)\s*$/i;
+
+  function parseMediaAlt(alt) {
+    var o = { alt: String(alt), size: "", align: "" }, m, guard = 0;
+    while (guard++ < 4 && (m = RE_MEDIA_OPT.exec(o.alt))) {
+      var v = m[1].toLowerCase();
+      if (/^\d/.test(v)) { if (!o.size) o.size = v; }
+      else if (!o.align) o.align = v === "centre" ? "center" : v;
+      o.alt = o.alt.slice(0, m.index);
+    }
+    return o;
+  }
+
+  function mediaHtml(alt, src, title) {
+    var raw = src.replace(/&amp;/g, "&");
+    var opt = parseMediaAlt(alt), st = "";
+    alt = opt.alt;
+    if (opt.size) {
+      var n = parseInt(opt.size, 10);
+      st = ' style="width:' + (/%$/.test(opt.size) ? Math.min(100, Math.max(5, n)) + "%" : Math.max(16, n) + "px") + '"';
+    }
+    var al = opt.align === "center" || opt.align === "right" ? "media-al-" + opt.align : "";
+    if (al) st += ' data-align="' + opt.align + '"';
+    var t = (title ? ' title="' + title + '"' : "") + st;
+    var label = alt || title || "";
+    var m;
+    if ((m = /^media:([iv]-[\w-]+)$/.exec(raw))) {
+      return m[1].charAt(0) === "v"
+        ? '<video class="md-video ' + al + '" controls preload="metadata" data-media="' + m[1] + '"' + t +
+          (label ? ' aria-label="' + label + '"' : "") + "></video>"
+        : '<img' + (al ? ' class="' + al + '"' : "") + ' data-media="' + m[1] + '" alt="' + alt + '"' + t + ">";
+    }
+    var embed = null;
+    if ((m = RE_YT.exec(raw))) {
+      var start = /[?&#](?:t|start)=(\d+)s?(?:&|$)/.exec(raw);
+      embed = "https://www.youtube-nocookie.com/embed/" + m[1] + (start ? "?start=" + start[1] : "");
+    } else if ((m = RE_VIMEO.exec(raw))) {
+      embed = "https://player.vimeo.com/video/" + m[1];
+    }
+    if (embed) {
+      return '<span class="media-embed ' + al + '"' + st + '><iframe src="' + embed + '" title="' + (label || "Video") + '"' +
+        ' loading="lazy" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"' +
+        ' allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"></iframe></span>';
+    }
+    if (RE_VIDEO_FILE.test(raw) || /^data:video\//i.test(raw)) {
+      return '<video class="md-video ' + al + '" controls preload="metadata" src="' + safeUrl(src) + '"' + t +
+        (label ? ' aria-label="' + label + '"' : "") + "></video>";
+    }
+    return '<img' + (al ? ' class="' + al + '"' : "") + ' src="' + safeUrl(src) + '" alt="' + alt + '"' + t + ' loading="lazy">';
   }
 
   function slugify(text, used) {
@@ -31,11 +92,27 @@ var Markdown = (function () {
     return s;
   }
 
+  /* ---------- math (KaTeX, vendor/katex) ----------
+     $...$ inline, $$...$$ display. Falls back to showing the TeX source
+     when KaTeX isn't loaded. */
+  function mathHtml(tex, display) {
+    var html = null;
+    if (typeof katex !== "undefined") {
+      try {
+        html = katex.renderToString(tex, { displayMode: display, throwOnError: false });
+      } catch (e) { html = null; }
+    }
+    if (html === null) {
+      html = '<code class="math-src">' + escapeHtml(display ? "$$" + tex + "$$" : "$" + tex + "$") + "</code>";
+    }
+    return display ? '<div class="math-display">' + html + "</div>" : html;
+  }
+
   /* ---------- inline ---------- */
-  var TOK_A = "\u0001", TOK_B = "\u0002";
+  var TOK_A = "\u0001", TOK_B = "\u0002", TOK_C = "\u0003";
 
   function inline(text) {
-    var codes = [];
+    var codes = [], maths = [];
 
     // protect code spans first, so nothing inside them gets formatted
     text = text.replace(/(`+)([\s\S]*?)\1/g, function (m, ticks, body) {
@@ -43,13 +120,22 @@ var Markdown = (function () {
       return TOK_A + (codes.length - 1) + TOK_B;
     });
 
+    // then math: $$display$$ and $inline$ (no space just inside the $,
+    // and no digit right after the closing $, so "$5 and $10" stays text)
+    text = text.replace(/\$\$([\s\S]+?)\$\$|(^|[^\\$])\$(?![\s$])((?:\\.|[^$\\])+?)(?<!\s)\$(?!\d)/g,
+      function (m, disp, pre, tex) {
+        if (disp !== undefined) {
+          maths.push(mathHtml(disp.trim(), true));
+          return TOK_C + (maths.length - 1) + TOK_B;
+        }
+        maths.push(mathHtml(tex, false));
+        return pre + TOK_C + (maths.length - 1) + TOK_B;
+      });
+
     text = escapeHtml(text);
 
     text = text.replace(/!\[([^\]]*)\]\(\s*([^)\s]+)(?:\s+&quot;([^&]*)&quot;)?\s*\)/g,
-      function (m, alt, src, title) {
-        return '<img src="' + safeUrl(src) + '" alt="' + alt + '"' +
-               (title ? ' title="' + title + '"' : "") + ' loading="lazy">';
-      });
+      function (m, alt, src, title) { return mediaHtml(alt, src, title); });
 
     text = text.replace(/\[([^\]]*)\]\(\s*([^)\s]*)(?:\s+&quot;([^&]*)&quot;)?\s*\)/g,
       function (m, label, href, title) {
@@ -68,8 +154,11 @@ var Markdown = (function () {
     text = text.replace(/(^|[^\w*\\])\*([^\s*][^*]*?)\*(?!\*)/g, "$1<em>$2</em>");
     text = text.replace(/(^|[^\w_\\])_([^\s_][^_]*?)_(?!\w)/g, "$1<em>$2</em>");
     text = text.replace(/~~(\S[\s\S]*?\S|\S)~~/g, "<del>$1</del>");
-    text = text.replace(/\\([\\`*_{}\[\]()#+\-.!>~|])/g, "$1");
+    text = text.replace(/\\([\\`*_{}\[\]()#+\-.!>~|$])/g, "$1");
 
+    text = text.replace(new RegExp(TOK_C + "(\\d+)" + TOK_B, "g"), function (m, i) {
+      return maths[+i];
+    });
     return text.replace(new RegExp(TOK_A + "(\\d+)" + TOK_B, "g"), function (m, i) {
       return "<code>" + escapeHtml(codes[+i]) + "</code>";
     });
@@ -77,6 +166,62 @@ var Markdown = (function () {
 
   /* ---------- block helpers ---------- */
   var RE_FENCE = /^ {0,3}(`{3,}|~{3,})\s*(.*)$/;
+  // text alignment:  ::: center  ...  :::   (also ::: {.center}, and left / right / justify)
+  // with an optional width for the section:  ::: center 60%   or   ::: 60%
+  var RE_ALIGN_OPEN_RAW = /^ {0,3}:{3,}\s*\{?\s*(?:\.?(left|center|centre|right|justify))?\s*(?:width\s*=\s*)?(\d{1,3})?(%)?\s*\}?\s*$/i;
+  var RE_ALIGN_CLOSE = /^ {0,3}:{3,}\s*$/;
+
+  function normAlign(a) { a = String(a || "").toLowerCase(); return a === "centre" ? "center" : a; }
+
+  // opener line -> { align, width } (width like "60%" or ""), else null
+  function alignOpen(line) {
+    var m = RE_ALIGN_OPEN_RAW.exec(line);
+    if (!m || (!m[1] && !m[2]) || (m[2] && !m[3])) return null;
+    var w = m[2] ? Math.min(100, Math.max(10, +m[2])) : 0;
+    return { align: normAlign(m[1]) || "left", width: w && w < 100 ? w + "%" : "" };
+  }
+  var RE_ALIGN_OPEN = { test: function (l) { return !!alignOpen(l); } };
+
+  // lines[start] is an opener: returns { align, width, inner (lines), next }
+  function collectAlign(lines, start) {
+    var o = alignOpen(lines[start]);
+    var depth = 1, i = start + 1, inner = [];
+    for (; i < lines.length; i++) {
+      if (alignOpen(lines[i])) depth++;
+      else if (RE_ALIGN_CLOSE.test(lines[i]) && --depth === 0) { i++; break; }
+      inner.push(lines[i]);
+    }
+    return { align: o.align, width: o.width, inner: inner, next: i };
+  }
+
+  // a whole block wrapped in one alignment fence -> { align, width, inner }
+  function blockAlign(text) {
+    var lines = String(text).replace(/\s+$/, "").split("\n");
+    if (lines.length >= 2 && alignOpen(lines[0])) {
+      var r = collectAlign(lines, 0);
+      if (r.next === lines.length && RE_ALIGN_CLOSE.test(lines[lines.length - 1])) {
+        return { align: r.align, width: r.width, inner: r.inner.join("\n") };
+      }
+    }
+    return { align: "left", width: "", inner: String(text) };
+  }
+
+  function wrapBlock(inner, align, width) {
+    var head = [align && align !== "left" ? align : "", width || ""].filter(Boolean).join(" ");
+    return head ? "::: " + head + "\n" + inner + "\n:::" : inner;
+  }
+
+  // change the alignment ("left" = none), keeping any width
+  function setBlockAlign(text, align) {
+    var b = blockAlign(text);
+    return wrapBlock(b.inner, normAlign(align), b.width);
+  }
+
+  // change the width ("" = full), keeping the alignment
+  function setBlockWidth(text, width) {
+    var b = blockAlign(text);
+    return wrapBlock(b.inner, b.align, width);
+  }
   var RE_HEAD  = /^ {0,3}(#{1,6})(?:\s+(.*?))?\s*#*\s*$/;
   var RE_HR    = /^ {0,3}([-*_])[ \t]*(?:\1[ \t]*){2,}$/;
   var RE_QUOTE = /^ {0,3}>/;
@@ -99,9 +244,31 @@ var Markdown = (function () {
     return lines[i].indexOf("|") !== -1 && i + 1 < lines.length && RE_DELIM.test(lines[i + 1]);
   }
 
+  // a display-math block: "$$ ... $$" alone on a line, or "$$" opening
+  // a block that closes on a later line
+  var RE_MATH_ONE  = /^ {0,3}\$\$([\s\S]*?\S[\s\S]*?)\$\$\s*$/;
+  var RE_MATH_OPEN = /^ {0,3}\$\$(?!.*\$\$)(.*)$/;
+
+  function isMathStart(line) {
+    return RE_MATH_ONE.test(line) || RE_MATH_OPEN.test(line);
+  }
+
   function isBlockStart(line) {
     return RE_FENCE.test(line) || RE_HEAD.test(line) || RE_HR.test(line) ||
-           RE_QUOTE.test(line) || !!itemMatch(line);
+           RE_ALIGN_OPEN.test(line) || RE_ALIGN_CLOSE.test(line) ||
+           RE_QUOTE.test(line) || !!itemMatch(line) || isMathStart(line);
+  }
+
+  // column widths from the separator row, as Pandoc does: the number of
+  // dashes is each column's share. Plain "---" (3 or fewer in every cell) = automatic.
+  function tableWidths(delims, cols) {
+    if (cols < 2) return null;
+    var n = [];
+    for (var k = 0; k < cols; k++) n.push(Math.max(1, (delims[k] || "").replace(/[^-]/g, "").length));
+    var same = n.every(function (x) { return x === n[0]; });
+    if (same && n[0] <= 3) return null;
+    var total = n.reduce(function (a, b) { return a + b; }, 0);
+    return n.map(function (x) { return Math.round(x / total * 1000) / 10; });
   }
 
   function splitRow(row) {
@@ -142,6 +309,15 @@ var Markdown = (function () {
 
       if (!line.trim()) { i++; continue; }
 
+      // aligned text
+      if (RE_ALIGN_OPEN.test(line)) {
+        var al = collectAlign(lines, i);
+        out += '<div class="text-al-' + al.align + (al.width ? " has-w" : "") + '"' +
+          (al.width ? ' style="width:' + al.width + '"' : "") + ">" + parseBlocks(al.inner, ctx) + "</div>";
+        i = al.next;
+        continue;
+      }
+
       // fenced code
       var fence = RE_FENCE.exec(line);
       if (fence) {
@@ -153,6 +329,22 @@ var Markdown = (function () {
         while (i < lines.length && !closer.test(lines[i])) { cbuf.push(lines[i]); i++; }
         i++;
         out += codeHtml(cbuf.join("\n"), lang);
+        continue;
+      }
+
+      // display math
+      var mOne = RE_MATH_ONE.exec(line);
+      if (mOne) { out += mathHtml(mOne[1].trim(), true); i++; continue; }
+      var mOpen = RE_MATH_OPEN.exec(line);
+      if (mOpen) {
+        var mbuf = [mOpen[1]];
+        i++;
+        while (i < lines.length) {
+          var close = lines[i].indexOf("$$");
+          if (close !== -1) { mbuf.push(lines[i].slice(0, close)); i++; break; }
+          mbuf.push(lines[i]); i++;
+        }
+        out += mathHtml(mbuf.join("\n").trim(), true);
         continue;
       }
 
@@ -180,17 +372,23 @@ var Markdown = (function () {
       // table
       if (isTableStart(lines, i)) {
         var head = splitRow(line);
-        var aligns = splitRow(lines[i + 1]).map(function (d) {
+        var delims = splitRow(lines[i + 1]);
+        var aligns = delims.map(function (d) {
           var l = d.charAt(0) === ":", r = d.charAt(d.length - 1) === ":";
           return l && r ? "center" : r ? "right" : l ? "left" : "";
         });
+        var widths = tableWidths(delims, head.length);
         i += 2;
         var rows = [];
         while (i < lines.length && lines[i].trim() && lines[i].indexOf("|") !== -1) {
           rows.push(splitRow(lines[i])); i++;
         }
         var st = function (n) { return aligns[n] ? ' style="text-align:' + aligns[n] + '"' : ""; };
-        out += "<table><thead><tr>" +
+        out += (widths
+            ? '<table class="t-sized"><colgroup>' + widths.map(function (w) {
+                return '<col style="width:' + w + '%">';
+              }).join("") + "</colgroup>"
+            : "<table>") + "<thead><tr>" +
           head.map(function (c, n) { return "<th" + st(n) + ">" + inline(c) + "</th>"; }).join("") +
           "</tr></thead><tbody>" +
           rows.map(function (r) {
@@ -389,6 +587,15 @@ var Markdown = (function () {
         flush(); i++; continue;
       }
 
+      // an alignment fence is one block, blank lines inside included
+      if (RE_ALIGN_OPEN.test(line)) {
+        flush();
+        var al = collectAlign(lines, i);
+        blocks.push(lines.slice(i, al.next).join("\n").replace(/\s+$/, ""));
+        i = al.next;
+        continue;
+      }
+
       var fence = RE_FENCE.exec(line);
       if (fence) {
         flush();
@@ -398,6 +605,19 @@ var Markdown = (function () {
         while (i < lines.length) {
           cur.push(lines[i]);
           if (closer.test(lines[i])) { i++; break; }
+          i++;
+        }
+        flush();
+        continue;
+      }
+
+      if (!curIsList() && !curIsQuote() && RE_MATH_ONE.test(line)) { flush(); blocks.push(line); i++; continue; }
+      if (!curIsList() && !curIsQuote() && RE_MATH_OPEN.test(line)) {
+        flush();
+        cur.push(line); i++;
+        while (i < lines.length) {
+          cur.push(lines[i]);
+          if (lines[i].indexOf("$$") !== -1) { i++; break; }
           i++;
         }
         flush();
@@ -435,6 +655,13 @@ var Markdown = (function () {
     isFrontMatterBlock: isFrontMatterBlock,
     firstHeading: firstHeading,
     escapeHtml: escapeHtml,
-    frontMatter: frontMatter
+    frontMatter: frontMatter,
+    parseMediaAlt: parseMediaAlt,
+    blockAlign: blockAlign,
+    splitRow: splitRow,
+    isTableStart: isTableStart,
+    setBlockAlign: setBlockAlign,
+    setBlockWidth: setBlockWidth,
+    isAlignOpen: function (l) { return !!alignOpen(l); }
   };
 })();

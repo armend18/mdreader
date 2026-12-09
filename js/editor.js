@@ -29,12 +29,46 @@ var Editor = (function () {
     { key: "quote", label: "Quote",   title: "Blockquote",    md: "> A quote worth remembering." },
     { key: "code",  label: "Code",    title: "Code block",    md: "```js\nconsole.log(\"hello\");\n```" },
     { key: "table", label: "Table",   title: "Table",         md: "| Column A | Column B |\n| --- | --- |\n| Cell | Cell |" },
-    { key: "img",   label: "Image",   title: "Image",         md: "![Image description](https://example.com/image.png)" },
+    { key: "img",   label: "Image",   title: "Image",         md: "![Image description](https://example.com/image.png)", media: "image" },
+    { key: "video", label: "Video",   title: "Video",         md: "![Video description](https://www.youtube.com/watch?v=VIDEO_ID)", media: "video" },
     { key: "hr",    label: "Divider", title: "Divider",       md: "***" }
   ];
+  function paletteMedia(key) {
+    for (var i = 0; i < PALETTE.length; i++) if (PALETTE[i].key === key) return PALETTE[i].media || null;
+    return null;
+  }
+
+  // Image / Video: ask for the file or link first, then insert at spot
+  function insertMediaAt(kind, spot) {
+    Media.pick(kind, function (md) {
+      if (view === "source") { insertIntoSource(md); return; }
+      if (!spot) spot = defaultSpot();
+      if (!spot) return;
+      insertBlock(spot.fileId, spot.index, md, false);
+      var card = cardFor(spot.fileId, spot.index);
+      if (card) card.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      flashCard(spot.fileId, spot.index);
+    });
+  }
+
   function paletteMd(key) {
     for (var i = 0; i < PALETTE.length; i++) if (PALETTE[i].key === key) return PALETTE[i].md;
     return "";
+  }
+
+  var TEXT_ALIGNS = [
+    { id: "left",    title: "Align left",
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h16M4 10h10M4 14h16M4 18h10"/></svg>' },
+    { id: "center",  title: "Center",
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h16M7 10h10M4 14h16M7 18h10"/></svg>' },
+    { id: "right",   title: "Align right",
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h16M10 10h10M4 14h16M10 18h10"/></svg>' },
+    { id: "justify", title: "Justify",
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h16M4 10h16M4 14h16M4 18h10"/></svg>' }
+  ];
+  function alignIcon(id) {
+    for (var i = 0; i < TEXT_ALIGNS.length; i++) if (TEXT_ALIGNS[i].id === id) return TEXT_ALIGNS[i].icon;
+    return TEXT_ALIGNS[0].icon;
   }
 
   var ICON = {
@@ -152,6 +186,8 @@ var Editor = (function () {
       '<div class="blk-body">' + bodyHtml(f, b, i) + "</div>" +
       '<div class="blk-tools">' +
         '<button type="button" data-act="edit" title="Edit (or click the block)">' + ICON.pencil + "</button>" +
+        '<button type="button" data-act="align" title="Text alignment" aria-haspopup="menu">' +
+          alignIcon(Markdown.blockAlign(b).align) + "</button>" +
         '<button type="button" data-act="up" title="Move up">' + ICON.up + "</button>" +
         '<button type="button" data-act="down" title="Move down">' + ICON.down + "</button>" +
         '<button type="button" data-act="dup" title="Duplicate">' + ICON.copy + "</button>" +
@@ -190,6 +226,8 @@ var Editor = (function () {
 
     card.classList.add("editing");
     card.draggable = false;
+    hideResizer(0);
+    hideTableRz(0);
     var body = card.querySelector(".blk-body");
     body.innerHTML =
       '<textarea class="blk-input" spellcheck="true" rows="1"></textarea>' +
@@ -342,6 +380,137 @@ var Editor = (function () {
     setTimeout(function () { card.classList.remove("flash"); }, 700);
   }
 
+  /* ---------- text alignment of a block ---------- */
+  var alPop = null, alSpot = null;
+
+  function buildAlignPop() {
+    alPop = document.createElement("div");
+    alPop.className = "al-pop";
+    alPop.hidden = true;
+    alPop.setAttribute("role", "menu");
+    alPop.innerHTML = TEXT_ALIGNS.map(function (a) {
+      return '<button type="button" role="menuitemradio" data-tal="' + a.id + '" title="' + a.title +
+        '" aria-label="' + a.title + '">' + a.icon + "</button>";
+    }).join("");
+    document.body.appendChild(alPop);
+    alPop.addEventListener("click", function (e) {
+      var b = e.target.closest("button[data-tal]");
+      if (!b || !alSpot) return;
+      var spot = alSpot;
+      closeAlignPop();
+      alignBlock(spot.fileId, spot.index, b.dataset.tal);
+    });
+    alPop.addEventListener("keydown", function (e) {
+      var items = Array.prototype.slice.call(alPop.querySelectorAll("button"));
+      var i = items.indexOf(document.activeElement);
+      if (e.key === "Escape") closeAlignPop();
+      else if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+      else if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+    });
+    document.addEventListener("pointerdown", function (e) {
+      if (!alPop.hidden && !alPop.contains(e.target) && !e.target.closest('[data-act="align"]')) closeAlignPop();
+    });
+    window.addEventListener("resize", closeAlignPop);
+    var vp = document.getElementById("viewport");
+    if (vp) vp.addEventListener("scroll", closeAlignPop, { passive: true });
+  }
+
+  function openAlignPop(anchor, fileId, index) {
+    if (!alPop.hidden && alSpot && alSpot.fileId === fileId && alSpot.index === index) { closeAlignPop(); return; }
+    var f = api.fileById(fileId);
+    if (!f) return;
+    // an open edit of this block goes in first so the right text is aligned
+    if (editing && editing.fileId === fileId && editing.index === index) commitEdit();
+    var cur = Markdown.blockAlign(blocksOf(f)[index] || "").align;
+    alSpot = { fileId: fileId, index: index };
+    Array.prototype.forEach.call(alPop.querySelectorAll("button"), function (b) {
+      b.setAttribute("aria-checked", String(b.dataset.tal === cur));
+    });
+    alPop.hidden = false;
+    var r = anchor.getBoundingClientRect();
+    var w = alPop.offsetWidth, h = alPop.offsetHeight;
+    var top = r.bottom + 6;
+    if (top + h > window.innerHeight - 8) top = r.top - h - 6;
+    alPop.style.top = top + "px";
+    alPop.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w)) + "px";
+    var c = alPop.querySelector('[aria-checked="true"]');
+    if (c) c.focus();
+  }
+
+  function closeAlignPop() { if (alPop) alPop.hidden = true; alSpot = null; }
+
+  function alignBlock(fileId, index, align) {
+    var f = api.fileById(fileId);
+    if (!f) return;
+    if (editing) commitEdit();
+    var blocks = blocksOf(f);
+    var text = blocks[index];
+    if (text === undefined) return;
+    var next = Markdown.setBlockAlign(text, align);
+    if (next === text) return;
+    record([f]);
+    blocks[index] = next;
+    setBlocks(f, blocks);
+    lastSpot = { fileId: fileId, index: index };
+    api.changed();
+    flashCard(fileId, index);
+  }
+
+  function blockWidth(fileId, index, width) {
+    var f = api.fileById(fileId);
+    if (!f) return;
+    if (editing) commitEdit();
+    var blocks = blocksOf(f);
+    var text = blocks[index];
+    if (text === undefined) return;
+    var next = Markdown.setBlockWidth(text, width);
+    if (next === text) return;
+    record([f]);
+    blocks[index] = next;
+    setBlocks(f, blocks);
+    api.changed();
+    flashCard(fileId, index);
+  }
+
+  // align the paragraph around the cursor inside a textarea, or the
+  // ::: fence the cursor is already in (then it is changed / removed)
+  var RE_AL_OPEN = { test: function (l) { return Markdown.isAlignOpen(l); } };
+  var RE_AL_CLOSE = /^ {0,3}:{3,}\s*$/;
+
+  function alignInTextarea(ta, align) {
+    var v = ta.value, lines = v.split("\n");
+    var lineAt = function (pos) { return v.slice(0, pos).split("\n").length - 1; };
+    var first = lineAt(ta.selectionStart), last = lineAt(ta.selectionEnd);
+    var from = -1, to = -1;
+
+    // innermost fence around the selection
+    for (var o = 0; o <= first; o++) {
+      if (!RE_AL_OPEN.test(lines[o])) continue;
+      var depth = 1, c = o + 1;
+      for (; c < lines.length; c++) {
+        if (RE_AL_OPEN.test(lines[c])) depth++;
+        else if (RE_AL_CLOSE.test(lines[c]) && --depth === 0) break;
+      }
+      if (c < lines.length && c >= last) { from = o; to = c; }
+    }
+    // otherwise the paragraph(s) the selection touches
+    if (from === -1) {
+      from = first; to = last;
+      while (from > 0 && lines[from - 1].trim()) from--;
+      while (to < lines.length - 1 && lines[to + 1].trim()) to++;
+      while (from < to && !lines[from].trim()) from++;
+      while (to > from && !lines[to].trim()) to--;
+    }
+    var seg = lines.slice(from, to + 1).join("\n");
+    if (!seg.trim()) return;
+    var start = lines.slice(0, from).join("\n").length + (from > 0 ? 1 : 0);
+    var next = Markdown.setBlockAlign(seg, align);
+    ta.focus();
+    ta.setSelectionRange(start, start + seg.length);
+    insertText(ta, next);
+    ta.setSelectionRange(start, start + next.length);
+  }
+
   // where a palette click should insert: after the last touched block,
   // otherwise at the end of the active file
   function defaultSpot() {
@@ -393,6 +562,7 @@ var Editor = (function () {
       if (!b || !menuSpot) return;
       var spot = menuSpot;
       closeMenu();
+      if (paletteMedia(b.dataset.key)) { insertMediaAt(paletteMedia(b.dataset.key), view === "source" ? null : spot); return; }
       if (view === "source") insertIntoSource(paletteMd(b.dataset.key));
       else insertBlock(spot.fileId, spot.index, paletteMd(b.dataset.key), true);
     });
@@ -487,6 +657,7 @@ var Editor = (function () {
       endDrag();
       if (!t) return;
       if (d.type === "move") moveBlock(d.fileId, d.index, t.fileId, t.index);
+      else if (d.media) insertMediaAt(d.media, { fileId: t.fileId, index: t.index });
       else insertBlock(t.fileId, t.index, d.md, false), flashCard(t.fileId, t.index);
     });
 
@@ -517,6 +688,7 @@ var Editor = (function () {
       if (tool && card) {
         var id = +card.dataset.file, i = +card.dataset.index, act = tool.dataset.act;
         if (act === "edit") startEdit(card);
+        else if (act === "align") openAlignPop(tool, id, i);
         else if (act === "del") removeBlock(id, i);
         else if (act === "dup") duplicateBlock(id, i);
         else if (act === "up" && i > 0) moveBlock(id, i, id, i - 1);
@@ -525,7 +697,12 @@ var Editor = (function () {
       }
 
       if (!card || card.classList.contains("editing")) return;
-      if (e.target.closest("a, button, input, .blk-gutter")) return;
+      var tapped = e.target.closest(MEDIA_SEL);
+      if (tapped && isTouch() && !card.classList.contains("editing")) { showResizer(tapped); return; }
+      // touch: the first tap on a table shows the column handles, the next one edits
+      var tbl = e.target.closest(TABLE_SEL);
+      if (tbl && isTouch() && !card.classList.contains("editing") && tz.table !== tbl) { showTableRz(tbl); return; }
+      if (e.target.closest("a, button, input, video, .blk-gutter")) return;
       if (window.getSelection && String(window.getSelection()).length) return; // selecting text
       startEdit(card);
     });
@@ -627,8 +804,14 @@ var Editor = (function () {
     { act: "task",  label: "&#9745; Task", title: "Task list" },
     { act: "quote", label: "&ldquo; Quote", title: "Blockquote" },
     { sep: true },
+    { act: "al-left",    label: alignIcon("left"),    title: "Align left" },
+    { act: "al-center",  label: alignIcon("center"),  title: "Center text" },
+    { act: "al-right",   label: alignIcon("right"),   title: "Align right" },
+    { act: "al-justify", label: alignIcon("justify"), title: "Justify text" },
+    { sep: true },
     { act: "link",  label: "Link",  title: "Link (Ctrl+K)" },
-    { act: "image", label: "Image", title: "Image" },
+    { act: "image", label: "Image", title: "Insert an image (or paste / drop one into the text)" },
+    { act: "video", label: "Video", title: "Insert a video (file, YouTube or Vimeo link)" },
     { act: "block", label: "Code block", title: "Code block" },
     { act: "table", label: "Table", title: "Table" },
     { act: "hr",    label: "&mdash;", title: "Divider" }
@@ -804,13 +987,26 @@ var Editor = (function () {
         ta.setSelectionRange(s + sel.length + 3, s + sel.length + 11);
         break;
       }
-      case "image": blockInsert(ta, "![Image description](https://example.com/image.png)"); break;
+      case "image": case "video": {
+        var s0 = ta.selectionStart, e0 = ta.selectionEnd;
+        Media.pick(act, function (md) {
+          if (!document.body.contains(ta)) return;
+          ta.focus();
+          ta.setSelectionRange(s0, e0);
+          blockInsert(ta, md);
+          if (ta.classList.contains("blk-input")) autosize(ta);
+        });
+        break;
+      }
       case "block": {
         var code = ta.value.slice(ta.selectionStart, ta.selectionEnd) || "code";
         blockInsert(ta, "```\n" + code + "\n```");
         break;
       }
       case "table": blockInsert(ta, paletteMd("table")); break;
+      case "al-left": case "al-center": case "al-right": case "al-justify":
+        alignInTextarea(ta, act.slice(3));
+        break;
       case "hr":    blockInsert(ta, "***"); break;
     }
   }
@@ -873,6 +1069,7 @@ var Editor = (function () {
       var c = e.target.closest(".chip");
       if (!c) return;
       var md = paletteMd(c.dataset.key);
+      if (paletteMedia(c.dataset.key)) { insertMediaAt(paletteMedia(c.dataset.key), null); return; }
       if (view === "source") { insertIntoSource(md); return; }
       var spot = defaultSpot();
       if (spot) insertBlock(spot.fileId, spot.index, md, true);
@@ -881,7 +1078,7 @@ var Editor = (function () {
       var c = e.target.closest(".chip");
       if (!c) return;
       var md = paletteMd(c.dataset.key);
-      drag = { type: "new", md: md };
+      drag = { type: "new", md: md, media: paletteMedia(c.dataset.key) };
       e.dataTransfer.effectAllowed = "copy";
       // plain text lets the chip be dropped straight into the source textarea too
       var text = view === "source" ? "\n\n" + md + "\n\n" : md;
@@ -917,6 +1114,8 @@ var Editor = (function () {
 
   function setEnabled(on) {
     if (!on && editing) commitEdit();
+    hideResizer(0);
+    hideTableRz(0);
     enabled = !!on;
     closeMenu();
     syncChrome();
@@ -936,6 +1135,9 @@ var Editor = (function () {
   // App calls this from render() while edit mode is on
   function render(docs, o) {
     closeMenu();
+    closeAlignPop();
+    hideResizer(0);
+    hideTableRz(0);
     if (view === "source") renderSource();
     else renderBlocks(docs, o);
   }
@@ -960,6 +1162,10 @@ var Editor = (function () {
     { act: "task",    label: "&#9745;",     title: "Task list" },
     { act: "outdent", label: "&#8676;",     title: "Outdent" },
     { act: "indent",  label: "&#8677;",     title: "Indent" },
+    { sep: true },
+    { act: "al-center",  label: alignIcon("center"),  title: "Center text" },
+    { act: "al-justify", label: alignIcon("justify"), title: "Justify text" },
+    { act: "al-left",    label: alignIcon("left"),    title: "Align left" },
     { sep: true },
     { act: "quote", label: "&ldquo; Quote", title: "Quote" },
     { act: "block", label: "{ }",           title: "Code block" }
@@ -1056,13 +1262,524 @@ var Editor = (function () {
     if (y > bottom && scroller) scroller.scrollTop += y - bottom;
   }
 
+  /* =====================================================================
+     Pictures / videos pasted or dropped straight into the document
+     ===================================================================== */
+  function mediaFiles(list) {
+    return Array.prototype.filter.call(list || [], function (f) { return !!Media.kindOf(f); });
+  }
+  function hasFiles(e) {
+    return !!(e.dataTransfer && e.dataTransfer.types &&
+      Array.prototype.indexOf.call(e.dataTransfer.types, "Files") !== -1);
+  }
+
+  function bindMediaInput() {
+    // paste a screenshot / copied image into a block or the source text
+    document.addEventListener("paste", function (e) {
+      var ta = e.target;
+      if (!enabled || !isTextInput(ta)) return;
+      var files = mediaFiles(e.clipboardData && e.clipboardData.files);
+      if (!files.length) return;
+      e.preventDefault();
+      var s0 = ta.selectionStart, e0 = ta.selectionEnd;
+      Media.filesToMarkdown(files).then(function (mds) {
+        if (!mds.length || !document.body.contains(ta)) return;
+        ta.focus();
+        ta.setSelectionRange(s0, e0);
+        blockInsert(ta, mds.join("\n\n"));
+        if (ta.classList.contains("blk-input")) autosize(ta);
+      }, function () { api.toast("Couldn't store that image in this browser"); });
+    });
+
+    // drop image / video files from the computer onto the document
+    container.addEventListener("dragover", function (e) {
+      if (!enabled || drag || !hasFiles(e)) return;
+      e.preventDefault();
+      if (view !== "blocks") return;
+      var t = dropTarget(e);
+      clearDropMarks();
+      if (t) t.el.classList.add(t.cls);
+    });
+    container.addEventListener("dragleave", function (e) {
+      if (!drag && !container.contains(e.relatedTarget)) clearDropMarks();
+    });
+    container.addEventListener("drop", function (e) {
+      if (!enabled || drag || !e.dataTransfer) return;
+      var files = mediaFiles(e.dataTransfer.files);
+      clearDropMarks();
+      if (!files.length) return;            // markdown files: let the app add them
+      e.preventDefault();                   // the app's own drop handler skips it
+      var t = view === "blocks" ? (dropTarget(e) || defaultSpot()) : null;
+      var ta = view === "source" ? container.querySelector(".src-input") : null;
+      Media.filesToMarkdown(files).then(function (mds) {
+        if (!mds.length) return;
+        if (ta) { ta.focus(); blockInsert(ta, mds.join("\n\n")); return; }
+        if (!t) return;
+        var f = api.fileById(t.fileId);
+        if (!f) return;
+        if (editing) commitEdit();
+        var blocks = blocksOf(f);
+        var at = Math.min(t.index, blocks.length);
+        record([f]);
+        blocks.splice.apply(blocks, [at, 0].concat(mds));
+        setBlocks(f, blocks);
+        lastSpot = { fileId: f.id, index: at + mds.length - 1 };
+        api.changed();
+        flashCard(f.id, at);
+        api.toast(mds.length === 1 ? "Added 1 file" : "Added " + mds.length + " files");
+      }, function () { api.toast("Couldn't store that file in this browser"); });
+    });
+  }
+
+  /* =====================================================================
+     Resizing pictures / videos (blocks view): hover one for size presets
+     and a corner handle. The size is kept in the markdown as  ![alt|50%](src)
+     ===================================================================== */
+  var MEDIA_SEL = ".blk-body img, .blk-body video, .blk-body .media-embed";
+  var RE_MEDIA_MD = /!\[([^\]]*)\]\(\s*([^)\s]+)(?:\s+"[^"]*")?\s*\)/g;
+  var rz = null;             // { box, target, hideTimer, dragging }
+
+  function mediaList(card) {
+    return Array.prototype.slice.call(card.querySelectorAll(MEDIA_SEL));
+  }
+
+  // blank out code so  ![..](..)  written inside code is not counted
+  function maskCode(text) {
+    var blank = function (m) { return m.replace(/[^\n]/g, " "); };
+    return text
+      .replace(/(^|\n)( {0,3})(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:\n {0,3}\3[^\n]*|$)/g, blank)
+      .replace(/(`+)[^`\n][\s\S]*?\1/g, blank);
+  }
+
+  // change the size ("" = full width) and/or position ("left" | "center" | "right")
+  // of the n-th picture / video in a block
+  function setMediaOpts(text, n, change) {
+    var masked = maskCode(text), m, i = 0;
+    RE_MEDIA_MD.lastIndex = 0;
+    while ((m = RE_MEDIA_MD.exec(masked))) {
+      if (i++ !== n) continue;
+      var start = m.index + 2, end = start + m[1].length;
+      var o = Markdown.parseMediaAlt(text.slice(start, end));
+      var size = "size" in change ? change.size : o.size;
+      var align = "align" in change ? change.align : o.align;
+      var alt = o.alt + (size ? "|" + size : "") + (align && align !== "left" ? "|" + align : "");
+      return text.slice(0, start) + alt + text.slice(end);
+    }
+    return text;
+  }
+
+  function currentSize(el) {
+    var w = el.style.width;
+    return /%$/.test(w) ? parseInt(w, 10) : w ? null : 100;
+  }
+
+  var ALIGNS = TEXT_ALIGNS.slice(0, 3);   // pictures: left / center / right
+
+  function currentAlign(el) { return el.getAttribute("data-align") || "left"; }
+
+  function buildResizer() {
+    var box = document.createElement("div");
+    box.className = "media-rz";
+    box.hidden = true;
+    box.innerHTML =
+      '<div class="rz-bar" role="toolbar" aria-label="Size">' +
+        [25, 50, 75, 100].map(function (p) {
+          return '<button type="button" data-w="' + p + '" title="' + (p === 100 ? "Full width" : p + "% of the page width") + '">' +
+            (p === 100 ? "Full" : p + "%") + "</button>";
+        }).join("") +
+        '<span class="rz-sep"></span>' +
+        ALIGNS.map(function (a) {
+          return '<button type="button" class="rz-al" data-al="' + a.id + '" title="' + a.title + '" aria-label="' + a.title + '">' + a.icon + "</button>";
+        }).join("") +
+        '<span class="rz-sep"></span>' +
+        '<span class="rz-size"></span>' +
+      "</div>" +
+      '<span class="rz-handle" title="Drag to resize"></span>';
+    document.body.appendChild(box);
+    rz = { box: box, target: null, hideTimer: 0, dragging: false };
+
+    box.addEventListener("pointerenter", function () { clearTimeout(rz.hideTimer); });
+    box.addEventListener("pointerleave", function (e) {
+      if (!rz.dragging && e.relatedTarget !== rz.target) hideResizer(120);
+    });
+    box.querySelector(".rz-bar").addEventListener("click", function (e) {
+      if (!rz.target) return;
+      var a = e.target.closest("button[data-al]");
+      if (a) { commitMedia(rz.target, { align: a.dataset.al }); return; }
+      var b = e.target.closest("button[data-w]");
+      if (!b) return;
+      var p = +b.dataset.w;
+      commitMedia(rz.target, { size: p >= 100 ? "" : p + "%" });
+    });
+
+    var handle = box.querySelector(".rz-handle");
+    handle.addEventListener("pointerdown", function (e) {
+      var el = rz.target;
+      if (!el) return;
+      e.preventDefault();
+      try { handle.setPointerCapture(e.pointerId); } catch (err) {}
+      rz.dragging = true;
+      box.classList.add("dragging");
+      var startX = e.clientX, startW = el.getBoundingClientRect().width;
+      var parentW = (el.parentElement && el.parentElement.clientWidth) || startW;
+      var pct = currentSize(el) || Math.round(startW / parentW * 100);
+
+      function move(ev) {
+        var w = Math.max(40, Math.min(parentW, startW + ev.clientX - startX));
+        pct = Math.round(w / parentW * 100);
+        if (pct > 97) pct = 100;
+        el.style.width = pct + "%";
+        placeResizer();
+      }
+      function up() {
+        handle.removeEventListener("pointermove", move);
+        handle.removeEventListener("pointerup", up);
+        handle.removeEventListener("pointercancel", up);
+        rz.dragging = false;
+        box.classList.remove("dragging");
+        commitMedia(el, { size: pct >= 100 ? "" : pct + "%" });
+      }
+      handle.addEventListener("pointermove", move);
+      handle.addEventListener("pointerup", up);
+      handle.addEventListener("pointercancel", up);
+    });
+
+    // follow the page while it scrolls; hide when the layout changes
+    var vp = document.getElementById("viewport");
+    if (vp) vp.addEventListener("scroll", placeResizer, { passive: true });
+    window.addEventListener("resize", function () { hideResizer(0); });
+    // touch: a tap anywhere else closes the size controls
+    document.addEventListener("pointerdown", function (e) {
+      if (!rz.target || rz.box.contains(e.target) || rz.target.contains(e.target)) return;
+      if (e.pointerType === "touch") hideResizer(0);
+    });
+
+    container.addEventListener("pointerover", function (e) {
+      if (!enabled || view !== "blocks" || rz.dragging || e.pointerType === "touch") return;
+      var el = e.target.closest && e.target.closest(MEDIA_SEL);
+      if (el && !el.closest(".blk.editing")) showResizer(el);
+    });
+    container.addEventListener("pointerout", function (e) {
+      if (!rz.target || rz.dragging || e.pointerType === "touch") return;
+      var to = e.relatedTarget;
+      if (to && (to === rz.target || rz.target.contains(to) || box.contains(to))) return;
+      hideResizer(120);
+    });
+  }
+
+  function showResizer(el) {
+    clearTimeout(rz.hideTimer);
+    rz.target = el;
+    rz.box.hidden = false;
+    placeResizer();
+  }
+
+  function hideResizer(delay) {
+    if (!rz) return;
+    clearTimeout(rz.hideTimer);
+    rz.hideTimer = setTimeout(function () {
+      if (rz.dragging) return;
+      rz.box.hidden = true;
+      rz.target = null;
+    }, delay || 0);
+  }
+
+  function placeResizer() {
+    if (!rz || !rz.target || rz.box.hidden) return;
+    if (!document.body.contains(rz.target)) { hideResizer(0); return; }
+    var r = rz.target.getBoundingClientRect(), b = rz.box;
+    b.style.left = r.left + "px";
+    b.style.top = r.top + "px";
+    b.style.width = r.width + "px";
+    b.style.height = r.height + "px";
+    b.classList.toggle("bar-above", r.width < 340 || r.height < 70);
+    var p = currentSize(rz.target);
+    b.querySelector(".rz-size").textContent = p ? p + "%" : rz.target.style.width;
+    Array.prototype.forEach.call(b.querySelectorAll("button[data-w]"), function (x) {
+      x.classList.toggle("cur", +x.dataset.w === p);
+    });
+    var al = currentAlign(rz.target);
+    Array.prototype.forEach.call(b.querySelectorAll("button[data-al]"), function (x) {
+      x.classList.toggle("cur", x.dataset.al === al);
+    });
+  }
+
+  function commitMedia(el, change) {
+    var card = el.closest(".blk");
+    if (!card) return;
+    var n = mediaList(card).indexOf(el);
+    var fileId = +card.dataset.file, index = +card.dataset.index;
+    var f = api.fileById(fileId);
+    if (!f || n < 0) return;
+    var blocks = blocksOf(f);
+    var text = blocks[index];
+    if (text === undefined) return;
+    var next = setMediaOpts(text, n, change);
+    if (next === text) { placeResizer(); return; }
+    record([f]);
+    blocks[index] = next;
+    setBlocks(f, blocks);
+    // re-render just this block, then keep the controls on the same picture
+    card.querySelector(".blk-body").innerHTML = bodyHtml(f, next, index);
+    api.changed({ soft: true });
+    var again = mediaList(card)[n];
+    if (again) showResizer(again); else hideResizer(0);
+    // pictures may still be loading: settle the outline once they are
+    setTimeout(placeResizer, 60);
+  }
+
+  /* =====================================================================
+     Table column widths (blocks view): hover a table for drag handles on
+     the column borders. Widths are stored as the dash counts of the
+     separator row  | ---- | ------------ |  (Pandoc style).
+     ===================================================================== */
+  var TABLE_SEL = ".blk-body table";
+  var tz = null;             // { box, bar, table, grips, hideTimer, dragging }
+
+  function tableList(card) { return Array.prototype.slice.call(card.querySelectorAll(TABLE_SEL)); }
+
+  // rewrite the separator row of the n-th table in a block; pcts null = automatic
+  function setTableWidths(text, n, pcts) {
+    var lines = text.split("\n"), masked = maskCode(text).split("\n"), count = 0;
+    for (var i = 0; i < masked.length - 1; i++) {
+      if (!Markdown.isTableStart(masked, i)) continue;
+      if (count++ !== n) {
+        i += 2;
+        while (i < masked.length && masked[i].trim() && masked[i].indexOf("|") !== -1) i++;
+        continue;
+      }
+      var cols = Markdown.splitRow(lines[i]).length;
+      var old = Markdown.splitRow(lines[i + 1]);
+      var indent = /^\s*/.exec(lines[i + 1])[0];
+      var cells = [];
+      for (var j = 0; j < cols; j++) {
+        var d = old[j] || "---";
+        var l = d.charAt(0) === ":", r = d.length > 1 && d.charAt(d.length - 1) === ":";
+        var dashes = pcts ? Math.max(4, Math.round(pcts[j] * 0.6)) : 3;
+        cells.push((l ? ":" : "") + new Array(dashes + 1).join("-") + (r ? ":" : ""));
+      }
+      lines[i + 1] = indent + "| " + cells.join(" | ") + " |";
+      return lines.join("\n");
+    }
+    return text;
+  }
+
+  function buildTableResizer() {
+    var box = document.createElement("div");
+    box.className = "tbl-rz";
+    box.hidden = true;
+    box.innerHTML =
+      '<div class="tbl-rz-bar" role="toolbar" aria-label="Column widths">' +
+        TEXT_ALIGNS.map(function (a) {
+          var t = a.id === "justify" ? "Stretch to full width" : a.id === "center" ? "Center the table" : a.title;
+          return '<button type="button" class="tbl-al" data-tal="' + a.id + '" title="' + t + '" aria-label="' + t + '">' + a.icon + "</button>";
+        }).join("") +
+        '<span class="rz-sep"></span>' +
+        ["50%", "75%", ""].map(function (w) {
+          return '<button type="button" data-tsize="' + w + '" title="' + (w ? "Table " + w + " of the page width" : "Full page width") + '">' +
+            (w || "Full") + "</button>";
+        }).join("") +
+        '<span class="rz-sep"></span>' +
+        '<button type="button" data-tw="equal" title="Give every column the same width">Equal cols</button>' +
+        '<button type="button" data-tw="auto" title="Let the columns fit their content">Auto</button>' +
+      "</div>";
+    document.body.appendChild(box);
+    tz = { box: box, bar: box.querySelector(".tbl-rz-bar"), table: null, grips: [], hideTimer: 0, dragging: false };
+
+    box.addEventListener("pointerenter", function () { clearTimeout(tz.hideTimer); });
+    box.addEventListener("pointerleave", function (e) {
+      if (!tz.dragging && !(tz.table && tz.table.contains(e.relatedTarget))) hideTableRz(150);
+    });
+    tz.bar.addEventListener("click", function (e) {
+      if (!tz.table) return;
+      var card = tz.table.closest(".blk");
+      var al = e.target.closest("button[data-tal]"), sz = e.target.closest("button[data-tsize]");
+      if (card && (al || sz)) {
+        var fid = +card.dataset.file, idx = +card.dataset.index;
+        hideTableRz(0);
+        if (al) alignBlock(fid, idx, al.dataset.tal);
+        else blockWidth(fid, idx, sz.dataset.tsize);
+        return;
+      }
+      var b = e.target.closest("button[data-tw]");
+      if (!b) return;
+      var cols = colCount(tz.table);
+      var pcts = null;
+      if (b.dataset.tw === "equal") {
+        pcts = [];
+        for (var k = 0; k < cols; k++) pcts.push(100 / cols);
+      }
+      commitTable(tz.table, pcts);
+    });
+
+    var vp = document.getElementById("viewport");
+    if (vp) vp.addEventListener("scroll", placeTableRz, { passive: true });
+    window.addEventListener("resize", function () { hideTableRz(0); });
+    document.addEventListener("pointerdown", function (e) {
+      if (!tz.table || e.pointerType !== "touch") return;
+      if (tz.box.contains(e.target) || tz.table.contains(e.target)) return;
+      hideTableRz(0);
+    });
+
+    container.addEventListener("pointerover", function (e) {
+      if (!enabled || view !== "blocks" || tz.dragging || e.pointerType === "touch") return;
+      var t = e.target.closest && e.target.closest(TABLE_SEL);
+      if (t && !t.closest(".blk.editing")) showTableRz(t);
+    });
+    container.addEventListener("pointerout", function (e) {
+      if (!tz.table || tz.dragging || e.pointerType === "touch") return;
+      var to = e.relatedTarget;
+      if (to && (tz.table.contains(to) || tz.box.contains(to))) return;
+      hideTableRz(150);
+    });
+  }
+
+  function colCount(table) {
+    var row = table.rows[0];
+    return row ? row.cells.length : 0;
+  }
+
+  function showTableRz(table) {
+    clearTimeout(tz.hideTimer);
+    if (tz.table !== table) {
+      tz.table = table;
+      buildGrips();
+    }
+    tz.box.hidden = false;
+    placeTableRz();
+  }
+
+  function hideTableRz(delay) {
+    if (!tz) return;
+    clearTimeout(tz.hideTimer);
+    tz.hideTimer = setTimeout(function () {
+      if (tz.dragging) return;
+      tz.box.hidden = true;
+      tz.table = null;
+    }, delay || 0);
+  }
+
+  function buildGrips() {
+    tz.grips.forEach(function (g) { g.remove(); });
+    tz.grips = [];
+    var n = colCount(tz.table);
+    for (var k = 0; k < n - 1; k++) {
+      var g = document.createElement("span");
+      g.className = "tbl-grip";
+      g.title = "Drag to resize columns";
+      g.dataset.k = k;
+      g.addEventListener("pointerdown", startColDrag);
+      tz.box.appendChild(g);
+      tz.grips.push(g);
+    }
+  }
+
+  function placeTableRz() {
+    if (!tz || !tz.table || tz.box.hidden) return;
+    if (!document.body.contains(tz.table)) { hideTableRz(0); return; }
+    var t = tz.table, r = t.getBoundingClientRect(), b = tz.box;
+    b.style.left = r.left + "px";
+    b.style.top = r.top + "px";
+    b.style.width = r.width + "px";
+    b.style.height = r.height + "px";
+    var cells = t.rows[0] ? t.rows[0].cells : [];
+    tz.grips.forEach(function (g, k) {
+      var c = cells[k];
+      if (!c) return;
+      g.style.left = (c.getBoundingClientRect().right - r.left) + "px";
+    });
+    b.classList.toggle("sized", t.classList.contains("t-sized"));
+    var card = t.closest(".blk"), f = card && api.fileById(+card.dataset.file);
+    var info = f ? Markdown.blockAlign(blocksOf(f)[+card.dataset.index] || "") : { align: "left", width: "" };
+    Array.prototype.forEach.call(b.querySelectorAll("button[data-tal]"), function (x) {
+      x.classList.toggle("cur", x.dataset.tal === info.align);
+    });
+    Array.prototype.forEach.call(b.querySelectorAll("button[data-tsize]"), function (x) {
+      x.classList.toggle("cur", x.dataset.tsize === info.width);
+    });
+  }
+
+  function startColDrag(e) {
+    var t = tz.table;
+    if (!t) return;
+    e.preventDefault();
+    var grip = e.currentTarget, k = +grip.dataset.k;
+    try { grip.setPointerCapture(e.pointerId); } catch (err) {}
+    tz.dragging = true;
+    tz.box.classList.add("dragging");
+    var cells = t.rows[0].cells, widths = [];
+    for (var j = 0; j < cells.length; j++) widths.push(cells[j].getBoundingClientRect().width);
+    var total = widths.reduce(function (a, b) { return a + b; }, 0);
+    // switch the table to fixed columns while dragging
+    var cg = t.querySelector("colgroup");
+    if (!cg) {
+      cg = document.createElement("colgroup");
+      widths.forEach(function () { cg.appendChild(document.createElement("col")); });
+      t.insertBefore(cg, t.firstChild);
+    }
+    t.classList.add("t-sized");
+    var colsEl = cg.children;
+    var apply = function (w) {
+      for (var j = 0; j < colsEl.length; j++) colsEl[j].style.width = (w[j] / total * 100) + "%";
+      placeTableRz();
+    };
+    apply(widths);
+    var startX = e.clientX, a0 = widths[k], b0 = widths[k + 1], MIN = 36, cur = widths.slice();
+
+    function move(ev) {
+      var dx = ev.clientX - startX;
+      dx = Math.max(MIN - a0, Math.min(b0 - MIN, dx));
+      cur[k] = a0 + dx;
+      cur[k + 1] = b0 - dx;
+      apply(cur);
+    }
+    function up() {
+      grip.removeEventListener("pointermove", move);
+      grip.removeEventListener("pointerup", up);
+      grip.removeEventListener("pointercancel", up);
+      tz.dragging = false;
+      tz.box.classList.remove("dragging");
+      commitTable(t, cur.map(function (w) { return w / total * 100; }));
+    }
+    grip.addEventListener("pointermove", move);
+    grip.addEventListener("pointerup", up);
+    grip.addEventListener("pointercancel", up);
+  }
+
+  function commitTable(table, pcts) {
+    var card = table.closest(".blk");
+    if (!card) return;
+    var n = tableList(card).indexOf(table);
+    var fileId = +card.dataset.file, index = +card.dataset.index;
+    var f = api.fileById(fileId);
+    if (!f || n < 0) return;
+    var blocks = blocksOf(f), text = blocks[index];
+    if (text === undefined) return;
+    var next = setTableWidths(text, n, pcts);
+    if (next !== text) {
+      record([f]);
+      blocks[index] = next;
+      setBlocks(f, blocks);
+    }
+    // re-render this block so the table shows exactly what is stored
+    card.querySelector(".blk-body").innerHTML = bodyHtml(f, next, index);
+    if (next !== text) api.changed({ soft: true });
+    var again = tableList(card)[n];
+    tz.table = null;
+    if (again) showTableRz(again); else hideTableRz(0);
+  }
+
   function init(appApi) {
     api = appApi;
     container = api.container;
     buildMenu();
+    buildAlignPop();
     buildBar();
     buildKbBar();
     bindBlockEvents();
+    bindMediaInput();
+    buildResizer();
+    buildTableResizer();
     syncChrome();
   }
 

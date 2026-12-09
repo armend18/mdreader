@@ -59,12 +59,14 @@ html[data-theme="comic"] .brand span{font-family:var(--comic-head);font-size:21p
 html[data-theme="comic"] .btn,
 html[data-theme="comic"] .switch,
 html[data-theme="comic"] .segmented,
+html[data-theme="comic"] .zoom-ctl,
 html[data-theme="comic"] .name-field,
 html[data-theme="comic"] .mini,
 html[data-theme="comic"] .side-tools input[type=search]{
   border:2px solid var(--ink);box-shadow:2px 2px 0 var(--drop);font-weight:700;
 }
 html[data-theme="comic"] .segmented button{border-right:2px solid var(--ink)}
+html[data-theme="comic"] .zoom-ctl button + button{border-left:2px solid var(--ink)}
 html[data-theme="comic"] .btn:active,html[data-theme="comic"] .switch:active{transform:translate(2px,2px);box-shadow:none}
 html[data-theme="comic"] .dd-menu,
 html[data-theme="comic"] .menu,
@@ -173,12 +175,13 @@ html[data-theme="notepad"][data-mode="dark"]{
 }
 html[data-theme="notepad"] .brand span{font-family:var(--hand)}
 html[data-theme="notepad"] #viewport{background:var(--desk)}
+html[data-theme="notepad"]{--rl:calc(28px * var(--zoom,1))}
 html[data-theme="notepad"] #content:not(.is-source){
-  position:relative;margin:26px auto 70px;padding-top:56px;line-height:28px;
+  position:relative;margin:26px auto 70px;padding-top:calc(var(--rl) * 2);line-height:var(--rl);
   background-color:var(--bg);
   background-image:
     linear-gradient(90deg,transparent 30px,var(--margin) 30px,var(--margin) 32px,transparent 32px),
-    repeating-linear-gradient(to bottom,transparent 0,transparent 27px,var(--rule) 27px,var(--rule) 28px);
+    repeating-linear-gradient(to bottom,transparent 0,transparent calc(var(--rl) - 1px),var(--rule) calc(var(--rl) - 1px),var(--rule) var(--rl));
   background-position:0 0,0 0;
   box-shadow:var(--page-shadow);
 }
@@ -189,17 +192,17 @@ html[data-theme="notepad"] #content:not(.is-source)::before{
 }
 html[data-theme="notepad"] .md h1,html[data-theme="notepad"] .md h2,html[data-theme="notepad"] .md h3,
 html[data-theme="notepad"] .md h4{font-family:var(--hand);font-weight:700;border-bottom:0;padding-bottom:0;color:var(--head-ink)}
-html[data-theme="notepad"] .md h1{font-size:1.75em;line-height:56px;margin:0 0 0}
-html[data-theme="notepad"] .md h2{font-size:1.35em;line-height:56px;margin:0}
-html[data-theme="notepad"] .md h3,html[data-theme="notepad"] .md h4{line-height:28px;margin:28px 0 0}
-html[data-theme="notepad"] .md p,html[data-theme="notepad"] .md ul,html[data-theme="notepad"] .md ol{margin:0 0 28px}
+html[data-theme="notepad"] .md h1{font-size:1.75em;line-height:calc(var(--rl) * 2);margin:0 0 0}
+html[data-theme="notepad"] .md h2{font-size:1.35em;line-height:calc(var(--rl) * 2);margin:0}
+html[data-theme="notepad"] .md h3,html[data-theme="notepad"] .md h4{line-height:var(--rl);margin:var(--rl) 0 0}
+html[data-theme="notepad"] .md p,html[data-theme="notepad"] .md ul,html[data-theme="notepad"] .md ol{margin:0 0 var(--rl)}
 html[data-theme="notepad"] .md li{margin:0}
 html[data-theme="notepad"] .md blockquote > :last-child,
 html[data-theme="notepad"] .md li > :last-child{margin-bottom:0}
 html[data-theme="notepad"] .md strong{background:linear-gradient(transparent 50%,var(--hilite) 50%)}
 html[data-theme="notepad"] .md a{color:var(--accent);text-decoration:underline;text-decoration-style:wavy;text-underline-offset:3px}
 html[data-theme="notepad"] .md blockquote{
-  border-left:0;background:var(--note-bg);color:var(--note-fg);padding:14px 18px;margin:0 0 28px;
+  border-left:0;background:var(--note-bg);color:var(--note-fg);padding:14px 18px;margin:0 0 var(--rl);
   transform:rotate(-.6deg);box-shadow:2px 4px 10px rgba(0,0,0,.18);font-family:var(--hand);
 }
 html[data-theme="notepad"] .code-block{background:var(--card);box-shadow:var(--shadow)}
@@ -256,7 +259,7 @@ html[data-theme="cat"][data-mode="dark"]{
   --toast-bg:#ff8fb1; --toast-fg:#2b1520;
 }
 html[data-theme="cat"] ::selection{background:var(--select)}
-html[data-theme="cat"] .btn,html[data-theme="cat"] .switch,html[data-theme="cat"] .segmented,
+html[data-theme="cat"] .btn,html[data-theme="cat"] .switch,html[data-theme="cat"] .segmented,html[data-theme="cat"] .zoom-ctl,
 html[data-theme="cat"] .name-field,html[data-theme="cat"] .mini,
 html[data-theme="cat"] .side-tools input[type=search]{border-radius:9999px}
 html[data-theme="cat"] .brand span::after{content:" \1F43E";font-size:14px}

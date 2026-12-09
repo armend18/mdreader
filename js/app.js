@@ -27,6 +27,78 @@ var App = (function () {
   var filter = "";
   var uid = 1;
 
+  /* ---------- reading zoom (document only, not the whole page) ---------- */
+  var ZOOM_KEY = "md-multi-viewer:zoom";
+  var ZOOM_MIN = 0.5, ZOOM_MAX = 2.5, ZOOM_STEP = 0.1;
+  var zoom = 1, zoomSaveTimer = 0;
+
+  function setZoom(z, anchorY) {
+    z = Math.round(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z)) * 100) / 100;
+    if (z === zoom) return;
+    var vp = el.viewport;
+    if (anchorY == null) anchorY = vp.clientHeight / 2;
+    var oldH = vp.scrollHeight, oldTop = vp.scrollTop;
+
+    zoom = z;
+    document.documentElement.style.setProperty("--zoom", String(z));
+    updateZoomUi();
+    Array.prototype.forEach.call(el.content.querySelectorAll(".blk-input"), function (ta) {
+      ta.style.height = "auto";
+      ta.style.height = (ta.scrollHeight + 2) + "px";
+    });
+
+    // keep the line under the cursor (or the middle of the screen) where it was
+    var ratio = vp.scrollHeight / (oldH || 1);
+    var prev = vp.style.scrollBehavior;
+    vp.style.scrollBehavior = "auto";
+    vp.scrollTop = (oldTop + anchorY) * ratio - anchorY;
+    vp.style.scrollBehavior = prev;
+
+
+    clearTimeout(zoomSaveTimer);
+    zoomSaveTimer = setTimeout(function () {
+      try { localStorage.setItem(ZOOM_KEY, String(zoom)); } catch (e) {}
+    }, 250);
+    if (window.ScrollArea) ScrollArea.updateAll();
+    updateSpy();
+  }
+
+  function updateZoomUi() {
+    var r = $("zoomReset");
+    r.textContent = Math.round(zoom * 100) + "%";
+    r.classList.toggle("changed", zoom !== 1);
+    $("zoomOut").disabled = zoom <= ZOOM_MIN;
+    $("zoomIn").disabled = zoom >= ZOOM_MAX;
+  }
+
+  function stepZoom(dir) {
+    // snap to the 10% grid so steps land on round numbers
+    setZoom(dir === 0 ? 1 : Math.round((zoom + dir * ZOOM_STEP) * 10) / 10);
+  }
+
+  function initZoom() {
+    var z = 1;
+    try { z = parseFloat(localStorage.getItem(ZOOM_KEY)) || 1; } catch (e) {}
+    setZoom(z);
+    updateZoomUi();
+
+    $("zoomIn").onclick = function () { stepZoom(1); };
+    $("zoomOut").onclick = function () { stepZoom(-1); };
+    $("zoomReset").onclick = function () { stepZoom(0); };
+
+    // Ctrl + wheel and trackpad pinch (sent as ctrl+wheel) zoom the document,
+    // never the browser page
+    window.addEventListener("wheel", function (e) {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      var dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+      dy = Math.max(-100, Math.min(100, dy));
+      var r = el.viewport.getBoundingClientRect();
+      var y = Math.min(r.height, Math.max(0, e.clientY - r.top));
+      setZoom(zoom * Math.exp(-dy * 0.0025), y);
+    }, { passive: false });
+  }
+
   /* ---------- persistence ---------- */
   function save() {
     try {
@@ -149,7 +221,12 @@ var App = (function () {
       return /\.(md|markdown|mdown|mkd|mdx|txt)$/i.test(f.name) ||
              (f.type && f.type.indexOf("text/") === 0);
     });
-    if (!arr.length) { toast("No markdown files in that drop"); return; }
+    if (!arr.length) {
+      var media = Array.prototype.some.call(fileList, function (f) { return !!Media.kindOf(f); });
+      toast(media ? "To add pictures or videos, turn on Edit and drop them into the document"
+                  : "No markdown files in that drop");
+      return;
+    }
 
     arr.sort(function (a, b) {
       return a.name.localeCompare(b.name, undefined, { numeric: true });
@@ -694,7 +771,10 @@ var App = (function () {
     Array.prototype.forEach.call(document.styleSheets, function (sheet) {
       try {
         css += Array.prototype.map.call(sheet.cssRules, function (r) {
-          return r.cssText;
+          // make relative url()s (e.g. KaTeX fonts) absolute so they still resolve
+          return sheet.href ? r.cssText.replace(/url\("?([^")]+)"?\)/g, function (m, u) {
+            try { return 'url("' + new URL(u, sheet.href).href + '")'; } catch (e) { return m; }
+          }) : r.cssText;
         }).join("\n") + "\n";
       } catch (e) { /* unreadable sheet (e.g. opened via file:// in Chrome) */ }
     });
@@ -720,7 +800,8 @@ var App = (function () {
       "</style></head><body>" +
       '<div id="content" class="md">' + body + "</div></body></html>";
 
-    download(exportName() + ".html", doc, "text/html");
+    var name = exportName() + ".html";
+    Media.inlineHtml(doc).then(function (d) { download(name, d, "text/html"); });
   }
 
   // "Keep theme": html.print-themed (themes.css) keeps the theme's
@@ -903,8 +984,10 @@ var App = (function () {
     $("btnExportMd").onclick = function () {
       var active = fileById(activeId);
       var name = exportName() + ".md";
-      if (mode === "combined") download(name, combinedMarkdown(), "text/markdown");
-      else if (active) download(name, active.content, "text/markdown");
+      var text = mode === "combined" ? combinedMarkdown() : active ? active.content : null;
+      if (text === null) return;
+      // pictures / videos stored in this browser go into the file itself
+      Media.inlineMarkdown(text).then(function (t) { download(name, t, "text/markdown"); });
     };
     $("btnExportHtml").onclick = exportHtml;
 
@@ -979,7 +1062,11 @@ var App = (function () {
     window.addEventListener("dragenter", function (e) {
       if (dragId !== null || !e.dataTransfer || !e.dataTransfer.types) return;
       if (Array.prototype.indexOf.call(e.dataTransfer.types, "Files") === -1) return;
+      if (document.querySelector("dialog[open]")) return;
       depth++;
+      el.mask.textContent = Editor.isOn()
+        ? "Drop markdown files to add them, or pictures and videos into the document"
+        : "Drop markdown files to add them";
       el.mask.classList.add("on");
     });
     window.addEventListener("dragleave", function () {
@@ -994,6 +1081,7 @@ var App = (function () {
     window.addEventListener("drop", function (e) {
       depth = 0;
       el.mask.classList.remove("on");
+      if (e.defaultPrevented) return;      // already used (picture dropped into the editor)
       if (!e.dataTransfer || !e.dataTransfer.files.length) return;
       e.preventDefault();
       addFiles(e.dataTransfer.files);
@@ -1006,7 +1094,10 @@ var App = (function () {
 
       var mod = e.ctrlKey || e.metaKey;
 
-      if (mod && key === "o") { e.preventDefault(); el.input.click(); }
+      if (mod && !e.altKey && (key === "=" || key === "+" || e.code === "NumpadAdd")) { e.preventDefault(); stepZoom(1); }
+      else if (mod && !e.altKey && (key === "-" || key === "_" || e.code === "NumpadSubtract")) { e.preventDefault(); stepZoom(-1); }
+      else if (mod && !e.altKey && (key === "0" || e.code === "Numpad0")) { e.preventDefault(); stepZoom(0); }
+      else if (mod && key === "o") { e.preventDefault(); el.input.click(); }
       else if (mod && key === "b") { e.preventDefault(); el.sidebar.classList.toggle("collapsed"); }
       else if (mod && key === "s") {
         e.preventDefault();
@@ -1045,6 +1136,9 @@ var App = (function () {
     });
     load();
     bind();
+    initZoom();
+    // forget stored pictures / videos that no document uses any more
+    Media.gc(files.map(function (f) { return f.content; }).join("\n"));
     setMode(mode);
 
     // installed app: .md files opened from the OS ("Open with") arrive here

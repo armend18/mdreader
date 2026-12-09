@@ -100,6 +100,7 @@
   }
   #moreSheet[hidden]{display:none}
   #moreSheet > .btn{justify-content:center;padding:10px;font-size:14px}
+  #moreSheet > .zoom-ctl button{flex:1;padding:10px;font-size:14px}
   #moreSheet > .btn.icon::after{font-size:14px;font-weight:500}
   #btnSettings::after{content:"Settings"}
   #btnHelp::after{content:"Shortcuts"}
@@ -111,7 +112,8 @@
   #moreSheet .dd-menu{position:static;margin-top:6px;min-width:0;box-shadow:none}
 
   /* inputs at 16px so iOS does not zoom in on focus */
-  .side-tools input[type=search],.name-field input,.src-input,.blk-input{font-size:16px}
+  .side-tools input[type=search],.name-field input{font-size:16px}
+  .src-input,.blk-input{font-size:max(16px, calc(13.5px * var(--zoom,1)))}
 
   /* drawers: file list from the left, outline from the right */
   #scrim{position:fixed;inset:0;z-index:45;background:rgba(0,0,0,.38)}
@@ -131,7 +133,7 @@
 
   /* reading */
   #content{padding:20px 16px 110px}
-  .md{font-size:15.5px}
+  .md{font-size:calc(15.5px * var(--zoom,1))}
   .md h1{font-size:1.65em}
   .md h2{font-size:1.3em}
   .code-block pre{padding:10px 12px}
